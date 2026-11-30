@@ -2,7 +2,7 @@
 # stream. Each expected text is compared by prefix and length, as "Str" has no equality with a "&StrView" literal.
 
 fun expect_text(actual: Str, expected: &StrView, msg: &StrView) -> Void {
-  std::debug::assert(actual.starts_with(expected) and actual.len() == expected.len(), msg)
+  std::debug::assert(actual.starts_with(&expected) and actual.len() == expected.len(), msg)
 }
 
 fun expect_invalid(result: Res[Str, std::io::StreamErr], msg: &StrView) -> Void {
@@ -16,7 +16,7 @@ cls FmtSink {
 
 sup FmtSink ext std::io::Write {
   fun write(&mut self, buf: &std::view::View[U8]) -> Res[USize, std::io::StreamErr] {
-    self.bytes.append_from_view(buf)
+    self.bytes.append_from_view(&buf)
     ret Pass(val=buf.len())
   }
 

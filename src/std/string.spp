@@ -283,7 +283,7 @@ sup [A: Alloc] Str[A] {
     #   `Utf8Err` describing the byte index and length of the first invalid
     #   sequence found.
 
-    ret case first_utf8_err(bytes) of {
+    ret case first_utf8_err(&bytes) of {
       is Some(val as err) { Fail(err=err) }
       else { Pass(val=Self::from_utf8_unchecked(bytes)) }
     }
@@ -306,7 +306,7 @@ sup [A: Alloc] Str[A] {
     let mut at = 0_uz
     loop at < bytes.len() {
       let rest = bytes[at to bytes.len()]
-      case first_utf8_err(rest) of {
+      case first_utf8_err(&rest) of {
         is Some(val as err) {
           out.bytes.append_from_view(rest[0_uz to err.valid_up_to])
           out.append(Char::from(0xfffd_u32))
