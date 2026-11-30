@@ -63,57 +63,71 @@ sup [cmp w: U32] SizedFloatingPoint[w] ext FloatingPoint {
   # on monomorphization costs.
 }
 
-sup [cmp this_w: U32, cmp that_w: U32]
+# Converting between floating point types of different sizes, one block per relation between the widths: each states
+# its relation as a constraint, so the intrinsic it calls is given widths already known to be in that relation.
+
+sup [cmp this_w: U32, cmp that_w: U32 and that_w > this_w]
 SizedFloatingPoint[this_w] ext
 From[SizedFloatingPoint[that_w]] {
-  # Converting between floating point types of potentially different sizes.
+  # A wider source is truncated to fit this narrower type, which may lose
+  # precision. A value past this type's range stops the program (`from_ieee`
+  # gives IEEE's infinity instead).
 
   !always_inline
   !versioned(base="1.0.0", new="1.0.0")
   fun from(that: SizedFloatingPoint[that_w]) -> Self {
-    # The `from` method defines how to convert a floating point value of one
-    # size to another size. The conversion is performed based on the
-    # relationship between the bit widths of the source and target types. The
-    # following three cases are handled:
-    # 1. If the target type has fewer bits than the source type (this_w <
-    #   that_w), the conversion is done by truncating the source value to fit
-    #   into the smaller target type. This is typically done by discarding the
-    #   least significant bits of the source value, which may result in a loss
-    #   of precision.
-    # 2. If the target type has more bits than the source type (this_w >
-    #   that_w), the conversion is done by extending the source value to fit
-    #   into the larger target type. This is typically done by adding additional
-    #   bits to the source value, which may involve zero-extending or
-    #   sign-extending the value depending on whether it is unsigned or signed.
-    # 3. If the target type has the same number of bits as the source type
-    #   (this_w == that_w), the conversion is simply a copy of the value, as no
-    #   change in precision is needed.
-    # @let that: The floating point value of the source type that is being
-    #   converted to the target type.
-    # @ret: The converted floating point value of the target type, which may
-    #   have a different precision than the source value depending on the
-    #   relationship between their bit widths.
+    # @let that: The wider floating point value being converted.
+    # @ret: The value truncated to this type's width.
+    ret intrinsics::fptrunc[this_w](that)
+  }
+}
 
-    # If the source has more bits, truncate it.
-    # If the source has fewer bits, extend it.
-    ret case this_w of {
-      < that_w { intrinsics::fptrunc[this_w](that) }
-      > that_w { intrinsics::fpext[this_w](that) }
-      else { intrinsics::bit_cast[Self](that) }
-    }
+sup [cmp this_w: U32, cmp that_w: U32 and that_w < this_w]
+SizedFloatingPoint[this_w] ext
+From[SizedFloatingPoint[that_w]] {
+  # A narrower source is extended to this wider type, exactly.
+
+  !always_inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun from(that: SizedFloatingPoint[that_w]) -> Self {
+    # @let that: The narrower floating point value being converted.
+    # @ret: The value extended to this type's width.
+    ret intrinsics::fpext[this_w](that)
+  }
+}
+
+sup [cmp this_w: U32, cmp that_w: U32 and that_w == this_w]
+SizedFloatingPoint[this_w] ext
+From[SizedFloatingPoint[that_w]] {
+  # A source of the same width is the same value: a copy.
+
+  !always_inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun from(that: SizedFloatingPoint[that_w]) -> Self {
+    # @let that: The floating point value of this width being converted.
+    # @ret: The same value.
+    ret intrinsics::bit_cast[Self](that)
   }
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] {
+  # `from` with no check when narrowing: a value past this type's range is
+  # IEEE's infinity rather than stopping the program. One overload per relation
+  # between the widths, as for `From`.
+
   !public !inline
-  fun from_ieee[cmp that_w: U32](that: SizedFloatingPoint[that_w]) -> Self {
-    # `from` with no check when narrowing: a value past this type's range is
-    # IEEE's infinity rather than stopping the program.
-    ret case w of {
-      < that_w { intrinsics::fptrunc_ieee[w](that) }
-      > that_w { intrinsics::fpext[w](that) }
-      else { intrinsics::bit_cast[Self](that) }
-    }
+  fun from_ieee[cmp that_w: U32 and that_w > w](that: SizedFloatingPoint[that_w]) -> Self {
+    ret intrinsics::fptrunc_ieee[w](that)
+  }
+
+  !public !inline
+  fun from_ieee[cmp that_w: U32 and that_w < w](that: SizedFloatingPoint[that_w]) -> Self {
+    ret intrinsics::fpext[w](that)
+  }
+
+  !public !inline
+  fun from_ieee[cmp that_w: U32 and that_w == w](that: SizedFloatingPoint[that_w]) -> Self {
+    ret intrinsics::bit_cast[Self](that)
   }
 }
 
@@ -989,7 +1003,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
     # at -1 on the logarithm's pole, and past either as invalid (the logarithm
     # of a negative).
     let one = Self::one()
-    ret ((one + self) / (one - self)).ln() * Self::from(0.5_f64)
+    ret ((one + self) / (one - self)).ln() / Self::from(2_u32)
   }
 
   !public !inline
@@ -1008,7 +1022,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   fun atanh_ieee(self) -> Self {
     # `atanh` with no check: an infinity at -1 and 1, a NaN past them.
     let one = Self::one()
-    ret one.add_ieee(self).div_ieee(one.sub_ieee(self)).ln_ieee().mul_ieee(Self::from(0.5_f64))
+    ret one.add_ieee(self).div_ieee(one.sub_ieee(self)).ln_ieee().div_ieee(Self::from(2_u32))
   }
 }
 
@@ -1292,31 +1306,16 @@ sup [cmp w: U32] SizedFloatingPoint[w] ext Format {
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] {
-  # Parsing a floating point value of any width from text. This is a plain
-  # method, not the `TryFrom` trait: the text is a `&StrView`, and a borrow
-  # cannot be a generic argument (E2), so `TryFrom[&StrView]` cannot be written.
+  # Reading floating point text of any width, for `try_from`. The value is
+  # scaled in the blocks below, one per side of `F64`'s width, since a type
+  # narrower than `F64` scales in it and narrows, which only that block can
+  # state.
 
-  !public
-  !versioned(base="1.0.0", new="1.0.0")
-  fun try_from(text: &StrView) -> Opt[Self] {
-    # Parse decimal text: an optional `+` or `-`, then digits with at most one
-    # `.` (`1.`, `.5` and `1.5` are all accepted), then an optional exponent,
-    # `e` or `E` and an `S32` with an optional sign. `inf`, `infinity` and
-    # `nan`, in any case and after an optional sign, name the values with no
-    # digits. Nothing else is accepted, including surrounding whitespace.
-    #
-    # The first 19 significant digits are read into a `U64`, so the text is
-    # `mantissa * 10^exp10`; that is scaled by a power of ten, in `F64` for a
-    # type narrower than it (so an `F16` does not overflow on the mantissa) and
-    # in this type otherwise. When the mantissa and the power of ten are both
-    # exact (up to 2^53 and 10^22 for an `F64`), one rounding gives the
-    # correctly rounded result (Clinger's fast path). Todo: outside the fast
-    # path the result can be a few ulps out: digits past the 19th are dropped, a
-    # large power of ten is not exact, and a narrower type rounds twice. Correct
-    # rounding everywhere needs Eisel-Lemire with a big-integer fallback.
+  fun read_named(text: &StrView) -> Opt[Self] {
+    # The value `text` names without digits: `inf`, `infinity` or `nan`, in any
+    # case, after an optional sign.
     # @let text: The text to parse.
-    # @ret: The value, or `None` if the text is malformed. A value too large is
-    #   an infinity and one too small is a zero, of the text's sign.
+    # @ret: The named value, or `None` for any other text.
 
     let negative = text.starts_with('-')
     let body = case negative or text.starts_with('+') { text[1_uz to text.len()]@ } else { text@ }
@@ -1326,6 +1325,18 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
       ret Some(val=case negative { Self::neg_inf() } else { Self::inf() })
     }
     case body.eq_fold("nan") { ret Some(val=Self::nan()) }
+
+    ret None
+  }
+
+  fun read_decimal(text: &StrView) -> Opt[(Bool, U64, S32)] {
+    # The decimal `text` as its sign and `mantissa * 10^exp10`.
+    # @let text: The text to parse.
+    # @ret: Whether it is negative, its first 19 significant digits, and the
+    #   power of ten to scale them by; `None` if the text is malformed.
+
+    let negative = text.starts_with('-')
+    let body = case negative or text.starts_with('+') { text[1_uz to text.len()]@ } else { text@ }
 
     # Split off the exponent, which is an `S32` with its own sign.
     let mut digits = body
@@ -1361,14 +1372,60 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
       }
     }
 
-    let exp10 = exponent.add_saturating(shift)
+    ret Some(val=(negative, mantissa, exponent.add_saturating(shift)))
+  }
+}
+
+sup [cmp w: U32 and w < 64_u32] SizedFloatingPoint[w] {
+  # Parsing a floating point value narrower than `F64` from text. This is a
+  # plain method, not the `TryFrom` trait: the text is a `&StrView`, and a
+  # borrow cannot be a generic argument (E2), so `TryFrom[&StrView]` cannot be
+  # written.
+
+  !public
+  !versioned(base="1.0.0", new="1.0.0")
+  fun try_from(text: &StrView) -> Opt[Self] {
+    # Parse decimal text: an optional `+` or `-`, then digits with at most one
+    # `.` (`1.`, `.5` and `1.5` are all accepted), then an optional exponent,
+    # `e` or `E` and an `S32` with an optional sign. `inf`, `infinity` and
+    # `nan`, in any case and after an optional sign, name the values with no
+    # digits. Nothing else is accepted, including surrounding whitespace.
+    #
+    # The first 19 significant digits are read into a `U64`, so the text is
+    # `mantissa * 10^exp10`; that is scaled by a power of ten, in `F64` for a
+    # type narrower than it (so an `F16` does not overflow on the mantissa) and
+    # in this type otherwise. When the mantissa and the power of ten are both
+    # exact (up to 2^53 and 10^22 for an `F64`), one rounding gives the
+    # correctly rounded result (Clinger's fast path). Todo: outside the fast
+    # path the result can be a few ulps out: digits past the 19th are dropped, a
+    # large power of ten is not exact, and a narrower type rounds twice. Correct
+    # rounding everywhere needs Eisel-Lemire with a big-integer fallback.
+    # @let text: The text to parse.
+    # @ret: The value, or `None` if the text is malformed. A value too large is
+    #   an infinity and one too small is a zero, of the text's sign.
+
+    case Self::read_named(&text) is Some(val) { ret Some(val=val) }
+    let (negative, mantissa, exp10) = Self::read_decimal(text)?
     # Narrowed with no check: a value too large for this type is its infinity.
-    let magnitude = case w < 64_u32 {
-      Self::from_ieee(SizedFloatingPoint[64_u32]::scale_decimal(mantissa, exp10))
-    }
-    else {
-      Self::scale_decimal(mantissa, exp10)
-    }
+    let magnitude = Self::from_ieee(SizedFloatingPoint[64_u32]::scale_decimal(mantissa, exp10))
+    ret Some(val=case negative { magnitude.neg() } else { magnitude })
+  }
+}
+
+sup [cmp w: U32 and w >= 64_u32] SizedFloatingPoint[w] {
+  # Parsing a floating point value at least as wide as `F64` from text, as
+  # above, scaled in this type.
+
+  !public
+  !versioned(base="1.0.0", new="1.0.0")
+  fun try_from(text: &StrView) -> Opt[Self] {
+    # As for a narrower type's `try_from`, scaled in this type.
+    # @let text: The text to parse.
+    # @ret: The value, or `None` if the text is malformed.
+
+    case Self::read_named(&text) is Some(val) { ret Some(val=val) }
+    let (negative, mantissa, exp10) = Self::read_decimal(text)?
+    let magnitude = Self::scale_decimal(mantissa, exp10)
     ret Some(val=case negative { magnitude.neg() } else { magnitude })
   }
 }
