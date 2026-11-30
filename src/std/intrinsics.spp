@@ -711,6 +711,46 @@ fun fshr[T: Integer, U: Integer](hi: T, lo: T, by: U) -> T { }  # low half of (h
 
 !public
 !always_inline
+!intrinsic(name="std.intrinsics.umul_wide")
+fun umul_wide[T: Integer](this: T, that: T) -> (T, T) { }
+
+!public
+!always_inline
+!intrinsic(name="std.intrinsics.smul_wide")
+fun smul_wide[T: Integer](this: T, that: T) -> (T, T) { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.load_unaligned")
+fun load_unaligned[T: Integer](src: &NonNull[U8], index: USize = 0_uz) -> T { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.store_unaligned")
+fun store_unaligned[T: Integer](dest: &mut NonNull[U8], value: T, index: USize = 0_uz) -> Void { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.bytes_eq_mask")
+fun bytes_eq_mask[cmp lanes: U32](src: &NonNull[U8], byte: U8, index: USize = 0_uz) -> U64 { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.bytes_msb_mask")
+fun bytes_msb_mask[cmp lanes: U32](src: &NonNull[U8], index: USize = 0_uz) -> U64 { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.prefetch_read")
+fun prefetch_read[T, cmp locality: U32](src: &NonNull[T], index: USize = 0_uz) -> Void { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.prefetch_write")
+fun prefetch_write[T, cmp locality: U32](dest: &NonNull[T], index: USize = 0_uz) -> Void { }
+
+!public
+!always_inline
 !intrinsic(name="std.intrinsics.sadd_overflow")
 fun sadd_overflow[T: Integer](this: T, that: T) -> (T, Bool) { }
 
