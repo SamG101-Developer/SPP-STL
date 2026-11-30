@@ -1,0 +1,98 @@
+# A block holding a header just before a value, in one allocation, reached through a pointer to the value: the layout
+# behind `Rc`, `Arc` and their `Weak`s, whose header is their counts. Laid out as
+#
+#   [padding][header][value]
+#   ^ start          ^ the pointer handed out
+#
+# The header ends exactly where the value starts, so it is always `size_of[H]` bytes before the value, whatever the
+# value's type, and the block's start and layout follow from the value's own layout (`NonNull::pointee_layout`). For a
+# static value type every offset here is a constant.
+#
+# The value starts `round_up(size_of[H], value.align)` bytes in, and the block is aligned to the larger of the two
+# alignments. That leaves the value aligned, and the header too: `size_of[H]` is a multiple of `align_of[H]`, so the
+# header's offset (the value's, less `size_of[H]`) is a multiple of `align_of[H]` whichever alignment is larger.
+
+use std::annotations::versioned
+use std::llvm::always_inline
+use std::llvm::inline
+use std::allocator::Alloc
+use std::allocator::Layout
+use std::mem::pointer::NonNull
+
+!package !always_inline
+!versioned(base="1.0.0", new="1.0.0")
+fun value_offset[H](value: Layout) -> USize {
+  # How far into the block the value starts.
+  # @type H: The header's type.
+  # @let value: The value's layout.
+  # @ret: The value's offset from the start of the block.
+
+  ret std::mem::ops::size_of[H]().align_up(value.align)
+}
+
+!package !always_inline
+!versioned(base="1.0.0", new="1.0.0")
+fun block_layout[H](value: Layout) -> Layout {
+  # The layout of the whole block, padding and header included. The size is
+  # checked arithmetic, so a value too large to fit beside its header aborts
+  # rather than wrapping.
+  # @type H: The header's type.
+  # @let value: The value's layout.
+  # @ret: The block's layout, to allocate and free it with.
+
+  ret Layout(size=value_offset[H](value) + value.size, align=std::mem::ops::align_of[H]().max(value.align))
+}
+
+!package !always_inline
+!versioned(base="1.0.0", new="1.0.0")
+fun header_of[H, T](value: NonNull[T]) -> NonNull[H] {
+  # The header of the block `value` points into.
+  # @type H: The header's type.
+  # @type T: The value's type.
+  # @let value: The pointer to the block's value, as `alloc_block` returned it.
+  # @ret: A pointer to the block's header.
+
+  ret value.erase_type().sub_bytes(std::mem::ops::size_of[H]()).cast[H]()
+}
+
+!package !inline
+!versioned(base="1.0.0", new="1.0.0")
+fun alloc_block[H, T, A: Alloc](alloc: &A, header: H, val: T) -> NonNull[T] {
+  # Allocate a block and move `header` and `val` into it. Aborts if the
+  # allocation fails, as `Single` and `Vec` do.
+  # @type H: The header's type.
+  # @type T: The value's type.
+  # @type A: The allocator's type.
+  # @let alloc: The allocator to allocate the block with; `free_block` must be
+  #   given the same one.
+  # @let header: The header to write before the value.
+  # @let val: The value to move into the block.
+  # @ret: A pointer to the value. The header is reached from it with
+  #   `header_of`.
+
+  let layout = Layout::array[T](1_uz)
+  let start = alloc.allocate_layout(block_layout[H](layout)).expect("Allocation failed")
+  let mut value = start.add_bytes(value_offset[H](layout)).cast[T]()
+  let mut head = header_of[H, T](value)
+  head.write(header)
+  value.write(val)
+  ret value
+}
+
+!package !inline
+!versioned(base="1.0.0", new="1.0.0")
+fun free_block[H, T, A: Alloc](alloc: &A, value: NonNull[T]) -> Void {
+  # Free a block `alloc_block` made. Neither the header nor the value is
+  # dropped: the value must have been destroyed already
+  # (`NonNull::drop_pointee`), and the header must need no destruction. The
+  # value is not read, only its layout.
+  # @type H: The header's type.
+  # @type T: The value's type.
+  # @type A: The allocator's type.
+  # @let alloc: The allocator the block was allocated with.
+  # @let value: The pointer to the block's value. It must not be used again.
+
+  let layout = value.pointee_layout()
+  let start = value.erase_type().sub_bytes(value_offset[H](layout))
+  alloc.deallocate_layout(start, block_layout[H](layout))
+}
