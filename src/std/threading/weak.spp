@@ -1,24 +1,31 @@
+use std::annotations::smart_pointer
 use std::annotations::versioned
 use std::allocator::Alloc
 use std::allocator::GlobalAlloc
 use std::clone::Clone
+use std::threading::arc::counts
 use std::mem::pointer::NonNull
 use std::ops::drop::Drop
 use std::threading::arc::Arc
-use std::threading::arc::ControlBlock
+use std::threading::arc::ArcCounts
 
-!public
+!public !smart_pointer
 !versioned(base="1.0.0", new="1.0.0")
 cls Weak[T, A: Alloc=GlobalAlloc] {
-  # A non-owning handle to an `Arc`'s control block: it keeps the block alive but not the value, so it can be upgraded
-  # back to an `Arc` for as long as one strong handle still exists. This is the `std::rc::weak::Weak` of the threading
-  # module, and like `Arc` it needs no marker of its own - it is as sendable as its `T`.
-  # @type T: The type of the value the control block holds.
-  # @type A: The allocator type used to deallocate the control block. Defaults to `GlobalAlloc`.
-  # @let pointer: A non-null pointer to the shared control block.
-  # @let alloc: The allocator used to deallocate the control block once no handles of any kind remain.
+  # A non-owning handle to an `Arc`'s block: it keeps the block alive but not
+  # the value, so it can be upgraded back to an `Arc` for as long as one strong
+  # handle still exists. This is the `std::rc::weak::Weak` of the threading
+  # module, and like `Arc` it needs no marker of its own - it is as sendable as
+  # its `T`.
+  # @type T: The type of the shared value.
+  # @type A: The allocator type used to free the block. Defaults to
+  #   `GlobalAlloc`.
+  # @let pointer: A pointer to the shared value, which may already have been
+  #   destroyed; only its counts are read.
+  # @let alloc: The allocator used to free the block once no handles of any kind
+  #   remain.
 
-  !package pointer: NonNull[ControlBlock[T]]
+  !package pointer: NonNull[T]
   !package alloc: A
 }
 
@@ -30,15 +37,19 @@ sup [T, A: Alloc and Clone] Weak[T, A] {
   !public
   !versioned(base="1.0.0", new="1.0.0")
   fun upgrade(&self) -> Opt[Arc[T, A]] {
-    # Try to revive a strong handle. Reading the count and then incrementing it would not do: another thread can take
-    # the count to zero and destroy the value in between, and the handle returned here would name a destroyed value.
-    # The increment is therefore a compare-and-exchange against the count that was read, retried if it moved, and
-    # abandoned if it ever reaches zero - which is final, because nothing brings a count back up from zero.
-    # @ret: `Some` holding a new `Arc` if the value is still alive, otherwise `None`.
+    # Try to revive a strong handle. Reading the count and then incrementing it
+    # would not do: another thread can take the count to zero and destroy the
+    # value in between, and the handle returned here would name a destroyed
+    # value. The increment is therefore a compare-and-exchange against the count
+    # that was read, retried if it moved, and abandoned if it ever reaches zero
+    # - which is final, because nothing brings a count back up from zero.
+    # @ret: `Some` holding a new `Arc` if the value is still alive, otherwise
+    #   `None`.
 
-    let mut seen = self.pointer.strong_counter.load()
+    let c = counts(self.pointer)
+    let mut seen = c.strong.load()
     loop seen != 0_uz {
-      let (found, swapped) = self.pointer.strong_counter.compex(seen, seen + 1_uz)
+      let (found, swapped) = c.strong.compex(seen, seen + 1_uz)
       case swapped { ret Some(val=Arc(pointer=self.pointer, alloc=self.alloc.clone())) }
       seen = found
     }
@@ -49,11 +60,13 @@ sup [T, A: Alloc and Clone] Weak[T, A] {
 sup [T, A: Alloc and Clone] Weak[T, A] ext Clone {
   !versioned(base="1.0.0", new="1.0.0")
   fun clone(&self) -> Self {
-    # Another weak handle to the same control block. Like `Arc::downgrade` this bumps only the weak count, so the block
-    # stays alive while any weak handle does, and the value is untouched.
-    # @ret: A new `Weak` sharing this handle's control block.
+    # Another weak handle to the same block. Like `Arc::downgrade` this bumps
+    # only the weak count, so the block stays alive while any weak handle does,
+    # and the value is untouched.
+    # @ret: A new `Weak` sharing this handle's block.
 
-    let old_count = self.pointer.weak_counter.fetch_add(1_uz)
+    let c = counts(self.pointer)
+    let old_count = c.weak.fetch_add(1_uz)
     ret Weak(pointer=self.pointer, alloc=self.alloc.clone())
   }
 }
@@ -61,14 +74,17 @@ sup [T, A: Alloc and Clone] Weak[T, A] ext Clone {
 sup [T, A: Alloc] Weak[T, A] ext Drop {
   !versioned(base="1.0.0", new="1.0.0")
   fun drop(self) -> Void {
-    # Drop one weak handle. A weak handle never owns the value, so nothing is destroyed here. The block is freed by
-    # whoever takes the weak count to zero, which is either the last `Weak` or the last `Arc` releasing the count the
-    # strong handles held collectively - and by then the value has already been destroyed.
+    # Drop one weak handle. A weak handle never owns the value, so nothing is
+    # destroyed here. The block is freed by whoever takes the weak count to
+    # zero, which is either the last `Weak` or the last `Arc` releasing the
+    # count the strong handles held collectively - and by then the value has
+    # already been destroyed.
 
     let Weak(pointer, alloc) = self
+    let c = counts(pointer)
 
-    case pointer.weak_counter.fetch_sub(1_uz) == 1_uz {
-      alloc.deallocate(pointer)
+    case c.weak.fetch_sub(1_uz) == 1_uz {
+      std::mem::header::free_block[ArcCounts](&alloc, pointer)
     }
   }
 }
