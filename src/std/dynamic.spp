@@ -1,0 +1,93 @@
+use std::annotations::intrinsic
+use std::annotations::versioned
+use std::llvm::always_inline
+use std::mem::pointer::NonNull
+
+!public
+!versioned(base="1.0.0", new="1.0.0")
+cls Dyn[T] {
+  # A value of some type extending `T`, which type known only at run time: what
+  # `dyn T` is written as, as `A or B` is written for `Var[A, B]`. It has no
+  # size of its own, so it is only ever reached through a pointer - `&dyn T`,
+  # `&mut dyn T`, or a smart pointer such as `Single[dyn T]` - and never held by
+  # value, in a field, or measured with `size_of`. Only `T`'s own methods can be
+  # called on it; which copy runs is chosen by the value's real type.
+  # @type T: The type every value behind the pointer extends. `T` itself counts.
+}
+
+# The primitives a downcast is made of: whether a `dyn` value is exactly one type,
+# and, once checked, the pointer to it as that type. Package-private: `downcast_ref`, `downcast_mut` and the smart
+# pointers' `downcast` are what check before they narrow.
+
+!package !always_inline
+!intrinsic(name="std.dynamic.is_exactly")
+!versioned(base="1.0.0", new="1.0.0")
+fun is_exactly[Derived: Base, Base](w: &dyn Base) -> Bool {
+  # Whether the value `w` points at is exactly a `Derived` (not a subtype of
+  # one): its vtable is `Derived`'s for `dyn Base`.
+  # @type Derived: The type to test for.
+  # @type Base: The type `w` is a `dyn` of.
+  # @let w: The value to test.
+  # @ret: `true` if the value is a `Derived`.
+}
+
+!package !always_inline
+!intrinsic(name="std.dynamic.narrow_ref")
+!versioned(base="1.0.0", new="1.0.0")
+cor narrow_ref[Derived: Base, Base](w: &dyn Base) -> GenOnce[&Derived] {
+  # `w` as a borrow of a `Derived`, unchecked: the value must be exactly one
+  # (`is_exactly`).
+  # @type Derived: The type the value is.
+  # @type Base: The type `w` is a `dyn` of.
+  # @let w: The value, known to be a `Derived`.
+}
+
+!package !always_inline
+!intrinsic(name="std.dynamic.narrow_mut")
+!versioned(base="1.0.0", new="1.0.0")
+cor narrow_mut[Derived: Base, Base](w: &mut dyn Base) -> GenOnce[&mut Derived] {
+  # `narrow_ref`, for a mutable borrow.
+  # @type Derived: The type the value is.
+  # @type Base: The type `w` is a `dyn` of.
+  # @let w: The value, known to be a `Derived`.
+}
+
+!package !always_inline
+!intrinsic(name="std.dynamic.narrow_pointer")
+!versioned(base="1.0.0", new="1.0.0")
+fun narrow_pointer[Derived: Base, Base](p: NonNull[dyn Base]) -> NonNull[Derived] {
+  # `p` as a pointer to a `Derived`, unchecked: the value must be exactly one
+  # (`is_exactly`). The vtable is dropped; the address is the same.
+  # @type Derived: The type the value is.
+  # @type Base: The type `p` points at a `dyn` of.
+  # @let p: The pointer, known to point at a `Derived`.
+  # @ret: The same address, typed as the `Derived` it points at.
+}
+
+!public
+!versioned(base="1.0.0", new="1.0.0")
+cor downcast_ref[Derived: Base, Base](w: &dyn Base) -> GenOnce[&Derived or None] {
+  # Borrow the value `w` points at as the `Derived` it may really be: the
+  # borrow when it is exactly a `Derived` (not a subtype of one), otherwise
+  # `None`. A generator, as a borrow leaves a function only through a yield.
+  # @type Derived: The type to look for. It must extend `Base`, or `Base` itself
+  #   to ask whether the value is exactly a `Base`.
+  # @type Base: The type `w` is a `dyn` of, read off `w`.
+  # @let w: The value to look at.
+  # @ret: A once-generator yielding the borrow as a `Derived`, or `None`.
+
+  gen case is_exactly[Derived](&w) { narrow_ref[Derived](w) } else { None }
+}
+
+!public
+!versioned(base="1.0.0", new="1.0.0")
+cor downcast_mut[Derived: Base, Base](w: &mut dyn Base) -> GenOnce[&mut Derived or None] {
+  # `downcast_ref`, for a mutable borrow.
+  # @type Derived: The type to look for, extending `Base` (or `Base` itself).
+  # @type Base: The type `w` is a `dyn` of, read off `w`.
+  # @let w: The value to look at.
+  # @ret: A once-generator yielding the mutable borrow as a `Derived`, or
+  #   `None`.
+
+  gen case is_exactly[Derived](&w) { narrow_mut[Derived](w) } else { None }
+}

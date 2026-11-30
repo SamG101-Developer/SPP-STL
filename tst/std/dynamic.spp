@@ -1,0 +1,146 @@
+# Coverage for "std::dynamic": casting "dyn" values back to the type they really are. The checks compare a value's
+# vtable with a type's, so a test coerces into "dyn Widget" and asks for each type it could be.
+
+cls Widget {
+  !public size: S32
+}
+
+sup Widget {
+  !public !virtual_method
+  fun id(&self) -> S32 { ret 1 }
+}
+
+cls Label {
+  !public text: S32
+}
+
+sup Label ext Widget {
+  fun id(&self) -> S32 { ret 2 }
+}
+
+fun exactly_label(w: &dyn Widget) -> Bool { ret std::dynamic::is_exactly[Label](w) }
+fun exactly_widget(w: &dyn Widget) -> Bool { ret std::dynamic::is_exactly[Widget](w) }
+fun label_text(w: &dyn Widget) -> S32 {
+  let text = std::dynamic::narrow_ref[Label](w).text
+  ret text
+}
+
+!test(group="std/dynamic")
+fun test_is_exactly_tells_the_real_type() -> Void {
+  let l = Label(size=1, text=5)
+  let w = Widget(size=2)
+  std::debug::assert(exactly_label(&l), "a Label is exactly a Label")
+  std::debug::assert(exactly_widget(&l).not, "and not exactly a Widget")
+  std::debug::assert(exactly_widget(&w), "a Widget is exactly a Widget")
+  std::debug::assert(exactly_label(&w).not, "and not a Label")
+}
+
+!test(group="std/dynamic")
+fun test_narrow_ref_reads_the_real_type() -> Void {
+  let l = Label(size=1, text=5)
+  std::debug::assert(label_text(&l) == 5, "the Label's own field, through the narrowed borrow")
+}
+
+fun set_label_text(w: &mut dyn Widget, text: S32) -> Void {
+  std::dynamic::narrow_mut[Label](w).text = text
+}
+
+!test(group="std/dynamic")
+fun test_narrow_mut_writes_the_real_type() -> Void {
+  let mut l = Label(size=1, text=5)
+  set_label_text(&mut l, 9)
+  std::debug::assert(l.text == 9, "written through the narrowed mutable borrow")
+}
+
+fun downcast_text(w: &dyn Widget) -> S32 {
+  let r = std::dynamic::downcast_ref[Label](w)
+  let got = case r of {
+    is &Label(text) { text }
+    else { -1 }
+  }
+  ret got
+}
+
+!test(group="std/dynamic")
+fun test_downcast_ref_yields_the_real_type_or_none() -> Void {
+  let l = Label(size=1, text=5)
+  let w = Widget(size=2)
+  std::debug::assert(downcast_text(&l) == 5, "a Label downcasts to a Label")
+  std::debug::assert(downcast_text(&w) == -1, "a Widget is not a Label")
+}
+
+fun downcast_set(w: &mut dyn Widget, value: S32) -> Bool {
+  let r = std::dynamic::downcast_mut[Label](w)
+  let done = case r of {
+    is &mut Label(&mut text) {
+      text@ = value
+      true
+    }
+    else { false }
+  }
+  ret done
+}
+
+!test(group="std/dynamic")
+fun test_downcast_mut_writes_the_real_type_or_yields_none() -> Void {
+  let mut l = Label(size=1, text=5)
+  let mut w = Widget(size=2)
+  std::debug::assert(downcast_set(&mut l, 9), "a Label downcasts to a mutable Label")
+  std::debug::assert(l.text == 9, "written through the downcast")
+  std::debug::assert(downcast_set(&mut w, 9).not, "a Widget is not a Label")
+}
+
+cls Named {
+  !public name: Str
+}
+
+sup Named ext Widget {
+  fun id(&self) -> S32 { ret 3 }
+}
+
+fun named_len(s: Single[dyn Widget]) -> USize {
+  let r = s.downcast[Named]()
+  let got = case r of {
+    is Pass(val) { val.name.len() }
+    is Fail(err) { 0_uz }
+  }
+  ret got
+}
+
+!test(group="std/dynamic")
+fun test_single_downcast_gives_the_value_back_or_the_pointer() -> Void {
+  std::debug::assert(named_len(Single::new(Named(size=1, name=Str::from("abc")))) == 3_uz, "a Named downcasts")
+  let s: Single[dyn Widget] = Single::new(Widget(size=2))
+  let r = s.downcast[Named]()
+  let kept = case r of {
+    is Pass(val) { false }
+    is Fail(err) { err.id() == 1 }
+  }
+  std::debug::assert(kept, "a Widget is not a Named, and comes back as the dyn it was")
+}
+
+!test(group="std/dynamic")
+fun test_rc_downcast_narrows_one_share() -> Void {
+  let a: std::rc::rc::Rc[dyn Widget] = std::rc::rc::Rc::new(Named(size=1, name=Str::from("abc")))
+  let b = a.clone()
+  let r = a.downcast[Named]()
+  let ok = case r of {
+    is Pass(val) { val.name.len() == 3_uz and val.strong_count() == 2_uz }
+    is Fail(err) { false }
+  }
+  std::debug::assert(ok, "the share is a Named, counted with the other")
+  std::debug::assert(b.id() == 3, "the other share is still a dyn Widget")
+}
+
+!test(group="std/dynamic")
+fun test_arc_downcast_narrows_one_share() -> Void {
+  let a: std::threading::arc::Arc[dyn Widget] = std::threading::arc::Arc::new(Named(size=1, name=Str::from("abc")))
+  let b = a.clone()
+  let r = a.downcast[Label]()
+  let kept = case r of {
+    is Pass(val) { false }
+    is Fail(err) { err.id() == 3 }
+  }
+  std::debug::assert(kept, "a Named is not a Label")
+  std::debug::assert(b.id() == 3, "the other share is untouched")
+}
