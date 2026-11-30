@@ -54,6 +54,23 @@ fun align_of_val[T](value: &T) -> USize {
   # @ret: The alignment of the value in bytes.
 }
 
+!public !always_inline
+!intrinsic(name="std.mem.ops.needs_drop")
+!versioned(base="1.1.0", new="1.1.0")
+cmp fun needs_drop[T]() -> Bool {
+  # Returns whether dropping a value of the type runs any code, at compile time.
+  # It is `false` for a type with no drop of its own whose fields and elements
+  # need none either (numbers, `Bool`, `Void`, and tuples or classes made only
+  # of those), and `true` for anything that owns memory or other resources, such
+  # as `Vec`, `Str` or `Rc`. A container uses it to skip a loop that would only
+  # drop each element, such as clearing or freeing a hash table of integers. It
+  # is an optimisation only: dropping a value that needs no drop is still
+  # correct, and a `true` for a type that turns out not to need one is never
+  # wrong, only slower.
+  # @type T: The type to check.
+  # @ret: `true` if dropping a `T` runs code, `false` if it does nothing.
+}
+
 !package !always_inline
 !intrinsic(name="std.mem.ops.mem_set")
 !versioned(base="1.0.0", new="1.0.0")
