@@ -1,3 +1,7 @@
+use std::num::float8::Float8
+use std::num::sized_floating_point::SizedFloatingPoint
+use std::num::sized_integer_signed::SizedIntegerSigned
+use std::num::sized_integer_unsigned::SizedIntegerUnsigned
 use std::range::Range
 use std::mem::ops::size_of
 use std::string_view::Utf8Err
@@ -158,5 +162,60 @@ sup Bool ext Serializer {
     let byte = bytes[0_uz]@
     case byte > 1_u8 { ret Fail(err=SerialErr) }
     ret Pass(val=byte == 1_u8)
+  }
+}
+
+# Numbers, one block per kind over every width the wire form holds (up to 64 bits: `U8` to `U64`, `S8` to `S64`, `F16`
+# to `F64`, and `USize`/`SSize`). An integer is its bytes at its own width, least significant first, and loads from any
+# width up to 8 bytes that holds the value. A float is its IEEE-754 bit pattern the same way, but loads only from
+# exactly its own width: its bits at another width are another value.
+
+sup [cmp w: U32 and w <= 64_u32] SizedIntegerUnsigned[w] ext Serializer {
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let mut out = Vec[U8]::new()
+    detail::write_integer(&mut out, obj@)
+    ret out
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    ret detail::read_unsigned[w](bytes)
+  }
+}
+
+sup [cmp w: U32 and w <= 64_u32] SizedIntegerSigned[w] ext Serializer {
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let mut out = Vec[U8]::new()
+    detail::write_integer(&mut out, obj@)
+    ret out
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    ret detail::read_signed[w](bytes)
+  }
+}
+
+sup [cmp w: U32 and w <= 64_u32] SizedFloatingPoint[w] ext Serializer {
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let mut out = Vec[U8]::new()
+    detail::write_integer(&mut out, intrinsics::bit_cast[SizedIntegerUnsigned[w]](obj@))
+    ret out
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    case bytes.len() != USize::from(w / 8_u32) { ret Fail(err=SerialErr) }
+    ret Pass(val=intrinsics::bit_cast[Self](detail::read_unsigned[w](bytes)?))
+  }
+}
+
+sup Float8 ext Serializer {
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let mut out = Vec[U8]::new()
+    out.append(intrinsics::bit_cast[U8](obj@))
+    ret out
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    case bytes.len() != 1_uz { ret Fail(err=SerialErr) }
+    ret Pass(val=intrinsics::bit_cast[Float8](bytes[0_uz]@))
   }
 }

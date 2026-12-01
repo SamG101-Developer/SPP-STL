@@ -3,16 +3,17 @@ use std::num::sized_integer_unsigned::SizedIntegerUnsigned
 use std::serial::archive::SerialErr
 
 # The wire format: an integer is its bytes at its own width, least significant
-# first; a length is a `U64`. The data is bytes, not text: a `Str` would encode
-# each byte from 0x80 up as two.
+# first; a length is a `U64`. Only widths up to 64 bits fit it (the
+# `w <= 64_u32` constraints), as a value is read back through a `U64`. The data
+# is bytes, not text: a `Str` would encode each byte from 0x80 up as two.
 
 !package
-fun write_integer[cmp w: U32](out: &mut Vec[U8], value: SizedIntegerUnsigned[w]) -> Void {
+fun write_integer[cmp w: U32 and w <= 64_u32](out: &mut Vec[U8], value: SizedIntegerUnsigned[w]) -> Void {
   write_bits(out, U64::from(value), w / 8_u32)
 }
 
 !package
-fun write_integer[cmp w: U32](out: &mut Vec[U8], value: SizedIntegerSigned[w]) -> Void {
+fun write_integer[cmp w: U32 and w <= 64_u32](out: &mut Vec[U8], value: SizedIntegerSigned[w]) -> Void {
   write_bits(out, U64::from(value), w / 8_u32)
 }
 
@@ -22,7 +23,7 @@ fun write_length(out: &mut Vec[U8], length: USize) -> Void {
 }
 
 !package
-fun read_unsigned[cmp w: U32](bytes: &View[U8]) -> Res[SizedIntegerUnsigned[w], SerialErr] {
+fun read_unsigned[cmp w: U32 and w <= 64_u32](bytes: &View[U8]) -> Res[SizedIntegerUnsigned[w], SerialErr] {
   # Any width up to 8 bytes is read, so a field can widen between versions; a
   # value the type cannot hold is an error, not truncated.
   let bits = read_bits(bytes)?
@@ -32,10 +33,12 @@ fun read_unsigned[cmp w: U32](bytes: &View[U8]) -> Res[SizedIntegerUnsigned[w], 
 }
 
 !package
-fun read_signed[cmp w: U32](bytes: &View[U8]) -> Res[SizedIntegerSigned[w], SerialErr] {
-  # As "read_unsigned", the top byte's sign bit extended to 64 bits first.
-  let shift = U32::from(64_uz - 8_uz * bytes.len())
+fun read_signed[cmp w: U32 and w <= 64_u32](bytes: &View[U8]) -> Res[SizedIntegerSigned[w], SerialErr] {
+  # As "read_unsigned", the top byte's sign bit extended to 64 bits first. The
+  # bytes are checked (1 to 8) before the shift is worked out from their count.
+  let count = bytes.len()
   let bits = read_bits(bytes)?
+  let shift = U32::from(64_uz - 8_uz * count)
   let wide = S64::from(bits << shift) >> shift
   let value = SizedIntegerSigned[w]::from(wide)
   case S64::from(value) != wide { ret Fail(err=SerialErr) }
