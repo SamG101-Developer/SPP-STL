@@ -78,6 +78,17 @@ sup Archive {
   fun expect_end(&self) -> Res[Void, SerialErr] {
     ret case self.at_end().not { Fail(err=SerialErr) } else { Pass[Void]() }
   }
+
+  !package
+  fun transfer(&mut self) -> Res[Void, SerialErr] {
+    ret Pass[Void]()
+  }
+
+  !package
+  fun transfer[T: Serializer, ..Ts: Serializer](&mut self, field: &mut T, ..fields: &mut Ts) -> Res[Void, SerialErr] {
+    case self.loading { self.read(field)? } else { self.write(field)? }
+    ret self.transfer(..fields)
+  }
 }
 
 !public
