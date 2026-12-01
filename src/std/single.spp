@@ -1,4 +1,5 @@
 use std::annotations::intrinsic
+use std::annotations::smart_pointer
 use std::annotations::versioned
 use std::allocator::Alloc
 use std::allocator::AllocErr
@@ -11,7 +12,7 @@ use std::ops::drop::Drop
 use std::ops::fwd::FwdMut
 use std::ops::fwd::FwdRef
 
-!public
+!public !smart_pointer
 !versioned(base="1.0.0", new="1.0.0")
 cls Single[T, A: Alloc=GlobalAlloc] {
   # The `Single` type is a uniquely owned pointer on the heap, the same as `Box`
@@ -180,6 +181,29 @@ sup [T, A: Alloc] Single[T, A] {
   }
 }
 
+sup [Base, A: Alloc] Single[dyn Base, A] {
+  # The methods of a `Single` holding a `dyn` value: a value whose type is only
+  # known at run time.
+  # @type Base: The type the value is a `dyn` of.
+  # @type A: The allocator the value was allocated with.
+
+  !public
+  !versioned(base="1.0.0", new="1.0.0")
+  fun downcast[Derived: Base](self) -> Res[Single[Derived, A], Single[dyn Base, A]] {
+    # Take the value back as the `Derived` it may really be: the same
+    # allocation, typed as one, when it is exactly a `Derived` (not a subtype of
+    # one); otherwise this `Single`, unchanged.
+    # @type Derived: The type to look for. It must extend `Base`, or be `Base`
+    #   itself to ask whether the value is exactly a `Base`.
+    # @ret: `Pass` with the value as a `Derived`, or `Fail` with this `Single`.
+
+    let is_derived = std::dynamic::is_exactly[Derived](&self.pointer)
+    case is_derived.not { ret Fail(err=self) }
+    let Self(pointer, alloc) = self
+    ret Pass(val=Single(pointer=std::dynamic::narrow_pointer[Derived](pointer), alloc=alloc))
+  }
+}
+
 sup [T, A: Alloc] Single[T, A] ext FwdMut[T] {
   cor fwd_mut(&mut self) -> GenOnce[&mut T] {
     gen &mut self.pointer
@@ -195,11 +219,16 @@ sup [T, A: Alloc] Single[T, A] ext FwdRef[T] {
 sup [T, A: Alloc] Single[T, A] ext Drop {
   !versioned(base="1.0.0", new="1.0.0")
   fun drop(self) -> Void {
-    # Move the value out of the heap cell, which `read` frees, and drop it as an
-    # ordinary owned value. Deallocation never runs destructors, so without the
-    # explicit `drop` any resources the value owns would leak.
+    # Destroy the value in its heap cell, then free the cell. Both ask the
+    # pointer rather than `T` (`drop_pointee`, `pointee_layout`), so a `Single`
+    # pointing at a `dyn` value, whose type is only known at run time, is
+    # destroyed and freed as its real type. The layout is read first: it never
+    # reads the value, but it is the value's.
 
-    drop(self.read())
+    let Self(pointer, alloc) = self
+    let layout = pointer.pointee_layout()
+    pointer.drop_pointee()
+    alloc.deallocate_layout(pointer.erase_type(), layout)
   }
 }
 

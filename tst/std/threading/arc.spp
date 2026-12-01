@@ -1,0 +1,114 @@
+# Coverage for "std::threading::arc". An "Arc" is "Rc" with atomic counts: the value lives until the last strong handle
+# goes, and a "Weak" observes it without keeping it alive. Sharing across threads is covered by the mutex, once and
+# barrier tests; these check the counts and the value's lifetime on one thread.
+
+# A value that counts its own destruction, through a count it shares with the test.
+cls DropCounter {
+  !public hits: std::threading::arc::Arc[std::threading::atomic::Atom[USize]]
+}
+
+sup DropCounter ext std::ops::drop::Drop {
+  fun drop(self) -> Void {
+    let DropCounter(hits) = self
+    let old = hits.fetch_add(1_uz)
+  }
+}
+
+# A value holding the only weak handle to its own block, so destroying the value drops that weak handle.
+cls SelfRef {
+  !public me: std::threading::mutex::Mutex[Opt[std::threading::weak::Weak[SelfRef]]]
+}
+
+!test(group="std/threading/arc")
+fun test_a_new_arc_has_one_strong_and_no_weak_handle() -> Void {
+  let arc = std::threading::arc::Arc::new(5)
+  std::debug::assert(arc.strong_count() == 1_uz, "one strong handle")
+  std::debug::assert(arc.weak_count() == 0_uz, "no weak handles")
+}
+
+!test(group="std/threading/arc")
+fun test_the_shared_value_reads_back() -> Void {
+  let arc = std::threading::arc::Arc::new(7)
+  std::debug::assert(arc.fwd_ref()@ == 7, "the value behind the handle")
+}
+
+!test(group="std/threading/arc")
+fun test_cloning_adds_a_strong_handle_and_dropping_removes_it() -> Void {
+  let arc = std::threading::arc::Arc::new(1)
+  let other = arc.clone()
+  std::debug::assert(arc.strong_count() == 2_uz, "the clone is counted")
+  std::debug::assert(other.fwd_ref()@ == 1, "and sees the same value")
+  std::mem::ops::drop(other)
+  std::debug::assert(arc.strong_count() == 1_uz, "the count fell back after the clone went")
+}
+
+!test(group="std/threading/arc")
+fun test_downgrading_and_cloning_a_weak_handle_add_weak_handles() -> Void {
+  let arc = std::threading::arc::Arc::new(3)
+  let w = arc.downgrade()
+  let w2 = w.clone()
+  std::debug::assert(arc.weak_count() == 2_uz, "both weak handles are counted")
+  std::debug::assert(arc.strong_count() == 1_uz, "and neither is strong")
+}
+
+!test(group="std/threading/arc")
+fun test_an_upgrade_yields_a_handle_onto_the_same_value() -> Void {
+  let arc = std::threading::arc::Arc::new(8)
+  let w = arc.downgrade()
+  let up = w.upgrade().unwrap()
+  std::debug::assert(up.fwd_ref()@ == 8, "the upgraded handle sees the shared value")
+  std::debug::assert(arc.strong_count() == 2_uz, "and is counted")
+}
+
+!test(group="std/threading/arc")
+fun test_the_value_is_destroyed_once_by_the_last_strong_handle() -> Void {
+  let hits = std::threading::arc::Arc::new(std::threading::atomic::Atom::new(0_uz))
+  let arc = std::threading::arc::Arc::new(DropCounter(hits=hits.clone()))
+  let other = arc.clone()
+  std::mem::ops::drop(arc)
+  std::debug::assert(hits.load() == 0_uz, "a handle remains, so the value lives")
+  std::mem::ops::drop(other)
+  std::debug::assert(hits.load() == 1_uz, "the last handle destroyed it, once")
+}
+
+!test(group="std/threading/arc")
+fun test_a_weak_handle_does_not_keep_the_value_alive() -> Void {
+  let hits = std::threading::arc::Arc::new(std::threading::atomic::Atom::new(0_uz))
+  let arc = std::threading::arc::Arc::new(DropCounter(hits=hits.clone()))
+  let w = arc.downgrade()
+  std::mem::ops::drop(arc)
+  std::debug::assert(hits.load() == 1_uz, "the value went with the last strong handle")
+  std::debug::assert(w.upgrade().is_none(), "so the weak handle cannot revive it")
+  std::mem::ops::drop(w)
+  std::debug::assert(hits.load() == 1_uz, "and dropping the weak handle destroys nothing")
+}
+
+!test(group="std/threading/arc")
+fun test_a_value_holding_the_last_weak_handle_to_itself_frees_its_block_once() -> Void {
+  # Destroying the value drops the last weak handle while the last "Arc" is still being dropped. The block must be
+  # freed once, after both are done.
+  let empty: Opt[std::threading::weak::Weak[SelfRef]] = None
+  let arc = std::threading::arc::Arc::new(SelfRef(me=std::threading::mutex::Mutex::new(empty).expect("mutex")))
+  let w = arc.downgrade()
+  arc.fwd_ref().me.with_lock(|slot: &mut Opt[std::threading::weak::Weak[SelfRef]] caps w| { slot@ = Some(val=w) }).expect("lock")
+  std::debug::assert(arc.weak_count() == 1_uz, "the value holds the only weak handle")
+  std::mem::ops::drop(arc)
+}
+
+!test(group="std/threading/arc")
+fun test_an_over_aligned_value_reads_back() -> Void {
+  # "U128" is aligned past the counts, so the value does not start right after them.
+  let arc = std::threading::arc::Arc::new(340282366920938463463374607431768211455_u128)
+  let w = arc.downgrade()
+  std::debug::assert(arc.fwd_ref()@ == 340282366920938463463374607431768211455_u128, "the value behind the handle")
+  std::debug::assert(arc.strong_count() == 1_uz and arc.weak_count() == 1_uz, "and the counts beside it")
+}
+
+!test(group="std/threading/arc")
+fun test_an_under_aligned_value_reads_back() -> Void {
+  # "U8" is aligned below the counts, so the counts set the block's alignment.
+  let arc = std::threading::arc::Arc::new(200_u8)
+  let other = arc.clone()
+  std::debug::assert(other.fwd_ref()@ == 200_u8, "the value behind the handle")
+  std::debug::assert(arc.strong_count() == 2_uz, "and the counts beside it")
+}

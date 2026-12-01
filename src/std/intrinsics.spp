@@ -2,6 +2,7 @@ use std::annotations::intrinsic
 use std::annotations::versioned
 use std::llvm::always_inline
 use std::boolean::Integral
+use std::mem::pointer::NonNull
 use std::num::bases::BitCastable
 use std::num::bases::FloatingPoint
 use std::num::bases::Integer
@@ -711,6 +712,46 @@ fun fshr[T: Integer, U: Integer](hi: T, lo: T, by: U) -> T { }  # low half of (h
 
 !public
 !always_inline
+!intrinsic(name="std.intrinsics.umul_wide")
+fun umul_wide[T: Integer](this: T, that: T) -> (T, T) { }
+
+!public
+!always_inline
+!intrinsic(name="std.intrinsics.smul_wide")
+fun smul_wide[T: Integer](this: T, that: T) -> (T, T) { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.load_unaligned")
+fun load_unaligned[T: Integer](src: &NonNull[U8], index: USize = 0_uz) -> T { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.store_unaligned")
+fun store_unaligned[T: Integer](dest: &mut NonNull[U8], value: T, index: USize = 0_uz) -> Void { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.bytes_eq_mask")
+fun bytes_eq_mask[cmp lanes: U32](src: &NonNull[U8], byte: U8, index: USize = 0_uz) -> U64 { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.bytes_msb_mask")
+fun bytes_msb_mask[cmp lanes: U32](src: &NonNull[U8], index: USize = 0_uz) -> U64 { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.prefetch_read")
+fun prefetch_read[T, cmp locality: U32](src: &NonNull[T], index: USize = 0_uz) -> Void { }
+
+!package
+!always_inline
+!intrinsic(name="std.intrinsics.prefetch_write")
+fun prefetch_write[T, cmp locality: U32](dest: &NonNull[T], index: USize = 0_uz) -> Void { }
+
+!public
+!always_inline
 !intrinsic(name="std.intrinsics.sadd_overflow")
 fun sadd_overflow[T: Integer](this: T, that: T) -> (T, Bool) { }
 
@@ -832,18 +873,21 @@ fun uzext[T: Integer, cmp that_w: U32](value: SizedIntegerUnsigned[that_w]) -> T
 !public
 !always_inline
 !intrinsic(name="std.intrinsics.fpext")
-fun fpext[cmp this_w: U32, cmp that_w: U32](value: SizedFloatingPoint[that_w]) -> SizedFloatingPoint[this_w] { }
+fun fpext[cmp this_w: U32, cmp that_w: U32 and that_w < this_w](
+  value: SizedFloatingPoint[that_w]) -> SizedFloatingPoint[this_w] { }
 
 !public
 !always_inline
 !intrinsic(name="std.intrinsics.fptrunc")
-fun fptrunc[cmp this_w: U32, cmp that_w: U32](value: SizedFloatingPoint[that_w]) -> SizedFloatingPoint[this_w] { }
+fun fptrunc[cmp this_w: U32, cmp that_w: U32 and that_w > this_w](
+  value: SizedFloatingPoint[that_w]) -> SizedFloatingPoint[this_w] { }
 
 # "fptrunc" with no check: a value past the narrower type's range is IEEE's infinity, as "float_*_ieee" give.
 !public
 !always_inline
 !intrinsic(name="std.intrinsics.fptrunc_ieee")
-fun fptrunc_ieee[cmp this_w: U32, cmp that_w: U32](value: SizedFloatingPoint[that_w]) -> SizedFloatingPoint[this_w] { }
+fun fptrunc_ieee[cmp this_w: U32, cmp that_w: U32 and that_w > this_w](
+  value: SizedFloatingPoint[that_w]) -> SizedFloatingPoint[this_w] { }
 
 !public
 !always_inline

@@ -73,3 +73,74 @@ fun test_cloning_a_weak_handle_adds_another_weak_handle() -> Void {
   std::debug::assert(rc.weak_count() == 2_uz, "both weak handles are counted")
   std::debug::assert(rc.strong_count() == 1_uz, "and neither is strong")
 }
+
+# A value that counts its own destruction, through a count it shares with the test. "Atom" changes through a shared
+# borrow, which is all an "Rc" hands out.
+cls DropCounter {
+  !public hits: std::rc::rc::Rc[std::threading::atomic::Atom[USize]]
+}
+
+sup DropCounter ext std::ops::drop::Drop {
+  fun drop(self) -> Void {
+    let DropCounter(hits) = self
+    let old = hits.fetch_add(1_uz)
+  }
+}
+
+# A value holding the only weak handle to its own block, so destroying the value drops that weak handle.
+cls SelfRef {
+  !public me: std::threading::mutex::Mutex[Opt[std::rc::weak::Weak[SelfRef]]]
+}
+
+!test(group="std/rc")
+fun test_the_value_is_destroyed_once_by_the_last_strong_handle() -> Void {
+  let hits = std::rc::rc::Rc::new(std::threading::atomic::Atom::new(0_uz))
+  let rc = std::rc::rc::Rc::new(DropCounter(hits=hits.clone()))
+  let other = rc.clone()
+  std::mem::ops::drop(rc)
+  std::debug::assert(hits.load() == 0_uz, "a handle remains, so the value lives")
+  std::mem::ops::drop(other)
+  std::debug::assert(hits.load() == 1_uz, "the last handle destroyed it, once")
+}
+
+!test(group="std/rc")
+fun test_a_weak_handle_does_not_keep_the_value_alive() -> Void {
+  let hits = std::rc::rc::Rc::new(std::threading::atomic::Atom::new(0_uz))
+  let rc = std::rc::rc::Rc::new(DropCounter(hits=hits.clone()))
+  let w = rc.downgrade()
+  std::mem::ops::drop(rc)
+  std::debug::assert(hits.load() == 1_uz, "the value went with the last strong handle")
+  std::debug::assert(w.upgrade().is_none(), "so the weak handle cannot revive it")
+  std::mem::ops::drop(w)
+  std::debug::assert(hits.load() == 1_uz, "and dropping the weak handle destroys nothing")
+}
+
+!test(group="std/rc")
+fun test_a_value_holding_the_last_weak_handle_to_itself_frees_its_block_once() -> Void {
+  # Destroying the value drops the last weak handle while the last "Rc" is still being dropped. The block must be freed
+  # once, after both are done; run under valgrind or ASAN to see a double free.
+  let empty: Opt[std::rc::weak::Weak[SelfRef]] = None
+  let rc = std::rc::rc::Rc::new(SelfRef(me=std::threading::mutex::Mutex::new(empty).expect("mutex")))
+  let w = rc.downgrade()
+  rc.fwd_ref().me.with_lock(|slot: &mut Opt[std::rc::weak::Weak[SelfRef]] caps w| { slot@ = Some(val=w) }).expect("lock")
+  std::debug::assert(rc.weak_count() == 1_uz, "the value holds the only weak handle")
+  std::mem::ops::drop(rc)
+}
+
+!test(group="std/rc")
+fun test_an_over_aligned_value_reads_back() -> Void {
+  # "U128" is aligned past the counts, so the value does not start right after them.
+  let rc = std::rc::rc::Rc::new(340282366920938463463374607431768211455_u128)
+  let w = rc.downgrade()
+  std::debug::assert(rc.fwd_ref()@ == 340282366920938463463374607431768211455_u128, "the value behind the handle")
+  std::debug::assert(rc.strong_count() == 1_uz and rc.weak_count() == 1_uz, "and the counts beside it")
+}
+
+!test(group="std/rc")
+fun test_an_under_aligned_value_reads_back() -> Void {
+  # "U8" is aligned below the counts, so the counts set the block's alignment.
+  let rc = std::rc::rc::Rc::new(200_u8)
+  let other = rc.clone()
+  std::debug::assert(other.fwd_ref()@ == 200_u8, "the value behind the handle")
+  std::debug::assert(rc.strong_count() == 2_uz, "and the counts beside it")
+}

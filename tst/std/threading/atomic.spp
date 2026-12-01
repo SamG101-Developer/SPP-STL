@@ -89,3 +89,60 @@ fun test_lock_freedom_is_reported() -> Void {
 }
 
 # Todo: is_lock_free()
+
+# Every memory order an operation's constraint allows ("is_load_order", "is_store_order", "is_fence_order",
+# "is_failure_order", "is_memory_order") compiles and behaves as the default does. One it refuses is a compile-time
+# error (E51), so it is tested by the compiler, not here.
+!test(group="std/threading/atomic")
+fun test_load_takes_each_load_order() -> Void {
+  let a = std::threading::atomic::Atom::new(4)
+  std::debug::assert(a.load[order=std::threading::atomic::Atom[S32]::mo_relaxed]() == 4, "relaxed")
+  std::debug::assert(a.load[order=std::threading::atomic::Atom[S32]::mo_acquire]() == 4, "acquire")
+  std::debug::assert(a.load[order=std::threading::atomic::Atom[S32]::mo_seq_cst]() == 4, "seq_cst")
+}
+
+!test(group="std/threading/atomic")
+fun test_store_takes_each_store_order() -> Void {
+  let a = std::threading::atomic::Atom::new(0)
+  a.store[order=std::threading::atomic::Atom[S32]::mo_relaxed](1)
+  std::debug::assert(a.load() == 1, "relaxed")
+  a.store[order=std::threading::atomic::Atom[S32]::mo_release](2)
+  std::debug::assert(a.load() == 2, "release")
+  a.store[order=std::threading::atomic::Atom[S32]::mo_seq_cst](3)
+  std::debug::assert(a.load() == 3, "seq_cst")
+}
+
+!test(group="std/threading/atomic")
+fun test_compare_exchange_takes_a_failure_order_no_stronger_than_a_load() -> Void {
+  let a = std::threading::atomic::Atom::new(5)
+  let (previous, swapped) = a.compex[
+    success_order=std::threading::atomic::Atom[S32]::mo_acq_rel,
+    failure_order=std::threading::atomic::Atom[S32]::mo_acquire](5, 6)
+  std::debug::assert(swapped and previous == 5, "the swap happened under acq_rel / acquire")
+  std::debug::assert(a.load() == 6, "and stored the new value")
+}
+
+!test(group="std/threading/atomic")
+fun test_fetch_and_exchange_take_any_memory_order() -> Void {
+  let a = std::threading::atomic::Atom::new(6)
+  std::debug::assert(a.fetch_and[order=std::threading::atomic::Atom[S32]::mo_acq_rel](3) == 6, "fetch_and, acq_rel")
+  std::debug::assert(a.exchange[order=std::threading::atomic::Atom[S32]::mo_release](1) == 2, "exchange, release")
+  std::debug::assert(a.load() == 1, "the exchanged value")
+}
+
+!test(group="std/threading/atomic")
+fun test_a_fence_takes_each_fence_order() -> Void {
+  std::threading::atomic::atomic_fence[order=std::threading::atomic::Atom[Bool]::mo_acquire]()
+  std::threading::atomic::atomic_fence[order=std::threading::atomic::Atom[Bool]::mo_acq_rel]()
+  std::threading::atomic::atomic_fence[order=std::threading::atomic::Atom[Bool]::mo_seq_cst]()
+}
+
+!test(group="std/threading/atomic")
+fun test_the_order_rules() -> Void {
+  std::debug::assert(std::threading::atomic::is_memory_order(7_u8), "seq_cst is an order")
+  std::debug::assert(std::threading::atomic::is_memory_order(3_u8).not, "3 is not")
+  std::debug::assert(std::threading::atomic::is_load_order(5_u8).not, "release orders no load")
+  std::debug::assert(std::threading::atomic::is_store_order(4_u8).not, "acquire orders no store")
+  std::debug::assert(std::threading::atomic::is_fence_order(5_u8).not, "release orders no fence")
+  std::debug::assert(std::threading::atomic::is_failure_order(6_u8).not, "acq_rel orders no failure")
+}

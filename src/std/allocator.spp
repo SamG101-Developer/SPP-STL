@@ -204,6 +204,30 @@ sup Alloc {
   # one byte method. The reallocating method writes the result back into the
   # caller's slot; `NonNull` is `Copy`, so erasing the pointer to pass it leaves
   # the slot intact, and on failure it still holds the original, valid pointer.
+  # The layout methods are the one untyped pair, for a block that is not an
+  # array of one type: `std::mem::header`'s header-and-value blocks, which do
+  # their own retyping.
+
+  !package !inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun allocate_layout(&self, layout: Layout) -> Res[NonNull[U8], AllocErr] {
+    # Allocate uninitialized storage of an exact layout, untyped.
+    # @let layout: The size and alignment of the storage.
+    # @ret: A byte pointer to the storage, or an `AllocErr` if it could not be
+    #   allocated.
+
+    ret self.alloc_bytes(layout)
+  }
+
+  !package !inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun deallocate_layout(&self, ptr: NonNull[U8], layout: Layout) -> Void {
+    # Free storage that `allocate_layout` returned. Nothing in it is dropped.
+    # @let ptr: The pointer to free. It must not be used again.
+    # @let layout: The layout passed to `allocate_layout`.
+
+    self.free_bytes(ptr, layout)
+  }
 
   !package !inline
   !versioned(base="1.0.0", new="1.0.0")

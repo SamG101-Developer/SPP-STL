@@ -209,7 +209,7 @@ sup Formatter {
     # respect the precision should it exist, otherwise the whole text chunk.
     let spec = self.spec
     let end = case spec.precision.is_some() {
-      byte_offset_of_char(text, spec.precision.unwrap()) }
+      byte_offset_of_char(&text, spec.precision.unwrap()) }
     else {
       text.len()
     }
@@ -252,7 +252,7 @@ sup Formatter {
     # Zero padding goes between the prefix and the digits, so it ignores the fill
     # and the alignment.
     case spec.zero_pad {
-      let used = head.len() + char_count(digits)
+      let used = head.len() + char_count(&digits)
       self.out.append_str(&head)
       case used < spec.width { self.write_fill('0', spec.width - used) }
       self.out.append_str(digits)
@@ -277,7 +277,7 @@ sup Formatter {
     # If the current length has already exceeded the spec's width, add the text
     # and return, no padding required.
     let spec = self.spec
-    let length = char_count(text)
+    let length = char_count(&text)
     case length >= spec.width {
       self.out.append_str(text)
       ret

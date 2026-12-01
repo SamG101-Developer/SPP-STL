@@ -9,6 +9,7 @@ use std::format::Formatter
 use std::io::StreamErr
 use std::iterator::Iterator
 use std::range::Range
+use std::num::bases::One
 use std::num::bases::Zero
 use std::ops::add::Add
 use std::ops::eq::Eq
@@ -53,6 +54,18 @@ sup [T: Zero, cmp n: USize] Arr[T, n] ext Zero {
 
   fun is_zero(&self) -> Bool {
     ret self.iter_ref().all(|elem: &T| elem.is_zero())
+  }
+}
+
+sup [T: One, cmp n: USize] Arr[T, n] ext One {
+  fun one() -> Self {
+    let arr = Self()
+    loop i in Range::between(0_uz, n) { arr[mut i]@ = T::one() }
+    ret arr
+  }
+
+  fun is_one(&self) -> Bool {
+    ret self.iter_ref().all(|elem: &T| elem.is_one())
   }
 }
 

@@ -20,11 +20,11 @@ sup NullptrErr ext Copy { }
 !versioned(base="1.0.0", new="1.0.0")
 cls Ptr[T] {
   # The `Ptr` type is a raw pointer that may be null: what the sppc allocation
-  # functions return. It is never used outside of the standard library, and every
-  # use is immediately wrapped with `NonNull` once checked, as `NonNull` cannot
-  # hold the null a malloc may legitimately return. The compiler lowers it to a
-  # bare pointer, as it does `NonNull`, so it has no fields; nothing makes one
-  # from an integer.
+  # functions return. It is never used outside of the standard library, and
+  # every use is immediately wrapped with `NonNull` once checked, as `NonNull`
+  # cannot hold the null a malloc may legitimately return. The compiler lowers
+  # it to a bare pointer, as it does `NonNull`, so it has no fields; nothing
+  # makes one from an integer.
   # @type T: The type of the value that the pointer points to.
 }
 
@@ -221,6 +221,50 @@ sup [T] NonNull[T] {
     # @ret: The value that was read from the memory location. This is a value of
     #   type `T`, which is the type of the value that the pointer points to.
   }
+
+  !package !always_inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun pointee_layout(&self) -> std::allocator::Layout {
+    # The size and alignment of the value this pointer points at. Code that
+    # frees a block through a pointer to its value asks the pointer, not `T`, so
+    # it stays correct once a pointer can point at a value whose type is only
+    # known at run time. The value itself is never read, so this is valid on a
+    # pointer whose value has already been destroyed - a `Weak` freeing the
+    # block after the last `Rc` has gone relies on that.
+    # @ret: The `Layout` of one `T`.
+
+    ret std::allocator::Layout(size=self.pointee_size(), align=self.pointee_align())
+  }
+
+  !package !always_inline
+  !intrinsic(name="std.mem.pointer.NonNull.pointee_size")
+  !versioned(base="1.0.0", new="1.0.0")
+  fun pointee_size(&self) -> USize {
+    # The size of the value this pointer points at: `size_of[T]` for a type
+    # known here, and for a `dyn` one the size its vtable records, so a block
+    # holding a value whose type is only known at run time can still be freed.
+    # Never reads the value, as `pointee_layout`.
+    # @ret: The pointee's size in bytes.
+  }
+
+  !package !always_inline
+  !intrinsic(name="std.mem.pointer.NonNull.pointee_align")
+  !versioned(base="1.0.0", new="1.0.0")
+  fun pointee_align(&self) -> USize {
+    # The alignment of the value this pointer points at, as `pointee_size` gives
+    # its size.
+    # @ret: The pointee's alignment in bytes.
+  }
+
+  !package !always_inline
+  !intrinsic(name="std.mem.pointer.NonNull.drop_pointee")
+  !versioned(base="1.0.0", new="1.0.0")
+  fun drop_pointee(self) -> Void {
+    # Destroy the value this pointer points at, leaving its storage allocated.
+    # Like `pointee_layout`, this asks the pointer rather than `T`, for the same
+    # reason: a `dyn` pointee is destroyed by its vtable's destructor. The value
+    # must not be read or destroyed again afterwards.
+  }
 }
 
 sup NonNull[U8] {
@@ -251,11 +295,35 @@ sup NonNull[U8] {
     # uninitialized.
     #
     # These hold by construction at the only call sites - `Alloc`'s typed
-    # `allocate`, `allocate_zeroed` and `reallocate` - each of which sits
-    # directly on top of an allocation whose `Layout` was computed from `U`
-    # itself. Nothing else in the STL may call this.
+    # `allocate`, `allocate_zeroed` and `reallocate`, and `std::mem::header` -
+    # each of which sits directly on top of an allocation whose `Layout` was
+    # computed from `U` itself. Nothing else in the STL may call this.
     # @type U: The target type to retype the pointer as.
     # @ret: A `NonNull[U]` with the same address as `self`.
+  }
+
+  !package !always_inline
+  !intrinsic(name="std.mem.pointer.NonNull.add_bytes")
+  !versioned(base="1.0.0", new="1.0.0")
+  fun add_bytes(self, n: USize) -> NonNull[U8] {
+    # The address `n` bytes after this one. With `sub_bytes`, the only pointer
+    # arithmetic in the STL: both are for moving between the parts of one block,
+    # such as an `Rc`'s counts and its value (`std::mem::header`).
+    #
+    # Precondition: the result is inside the same allocation as `self`, or one
+    # past its end. Stepping outside it is undefined, and is not checked.
+    # @let n: The number of bytes to step forwards.
+    # @ret: A byte pointer `n` bytes after `self`.
+  }
+
+  !package !always_inline
+  !intrinsic(name="std.mem.pointer.NonNull.sub_bytes")
+  !versioned(base="1.0.0", new="1.0.0")
+  fun sub_bytes(self, n: USize) -> NonNull[U8] {
+    # The address `n` bytes before this one; see `add_bytes`, whose precondition
+    # it shares.
+    # @let n: The number of bytes to step backwards.
+    # @ret: A byte pointer `n` bytes before `self`.
   }
 }
 

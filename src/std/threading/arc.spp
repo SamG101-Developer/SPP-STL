@@ -1,4 +1,6 @@
+use std::annotations::smart_pointer
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::allocator::Alloc
 use std::allocator::GlobalAlloc
 use std::clone::Clone
@@ -10,26 +12,33 @@ use std::threading::weak::Weak
 
 !package
 !versioned(base="1.0.0", new="1.0.0")
-cls ControlBlock[T] {
-  # The thread-safe control block behind every handle to one shared value: the
-  # two counts, and the value itself. Both counts being `Atom` is the difference
-  # between this and `std::rc::rc::ControlBlock`, and the reason an `Arc` can
-  # leave the thread that made it (an `Rc` can't because it is not atomic => not
-  # thread-safe).
-  # @type T: The type of the shared value.
-  # @let strong_counter: How many `Arc` handles are keeping the value alive.
-  # @let weak_counter: How many `Weak` handles are keeping this block alive,
-  #   plus one held collectively by all the strong handles. That extra one is
-  #   what stops two threads both deciding they were last and freeing the block
-  #   twice.
-  # @let val: The shared value.
+cls ArcCounts {
+  # The counts in front of every `Arc`'s value (`std::mem::header`). Both being
+  # `Atom` is the difference between this and `std::rc::rc::RcCounts`, and the
+  # reason an `Arc` can leave the thread that made it.
+  # @let strong: How many `Arc` handles are keeping the value alive.
+  # @let weak: How many `Weak` handles are keeping the block alive, plus one
+  #   held collectively by all the strong handles. That extra one is what stops
+  #   two threads both deciding they were last and freeing the block twice, and
+  #   keeps the block alive while the last `Arc` destroys a value that holds a
+  #   `Weak` to it.
 
-  !package strong_counter: Atom[USize]
-  !package weak_counter: Atom[USize]
-  !package val: T
+  !package strong: Atom[USize]
+  !package weak: Atom[USize]
 }
 
-!public
+!package !always_inline
+!versioned(base="1.0.0", new="1.0.0")
+fun counts[T](value: NonNull[T]) -> NonNull[ArcCounts] {
+  # The counts of the block an `Arc` or `Weak` points into.
+  # @type T: The shared value's type.
+  # @let value: The handle's pointer to the value.
+  # @ret: A pointer to the block's counts.
+
+  ret std::mem::header::header_of[ArcCounts, T](value)
+}
+
+!public !smart_pointer
 !versioned(base="1.0.0", new="1.0.0")
 cls Arc[T, A: Alloc=GlobalAlloc] {
   # An atomically counted shared owner of a heap-allocated value: `Rc`, but safe
@@ -37,13 +46,13 @@ cls Arc[T, A: Alloc=GlobalAlloc] {
   # and bumps an atomic count, and the value is destroyed when the last handle
   # goes.
   # @type T: The type of the shared value.
-  # @type A: The allocator type used to allocate and deallocate the control
-  #   block. Defaults to `GlobalAlloc`.
-  # @let pointer: A non-null pointer to the heap-allocated control block holding
-  #   the counts and the value.
-  # @let alloc: The allocator used to allocate and deallocate the control block.
+  # @type A: The allocator type used to allocate and free the block. Defaults to
+  #   `GlobalAlloc`.
+  # @let pointer: A pointer to the shared value. Its counts sit just before it,
+  #   in the same block (`ArcCounts`).
+  # @let alloc: The allocator used to allocate and free the block.
 
-  !package pointer: NonNull[ControlBlock[T]]
+  !package pointer: NonNull[T]
   !package alloc: A
 }
 
@@ -51,11 +60,9 @@ sup [T] Arc[T] {
   !public
   !versioned(base="1.0.0", new="1.0.0")
   fun new(val: T) -> Arc[T] {
-    # Create a new `Arc` over `val`, using the global allocator for the control
-    # block.
+    # Create a new `Arc` over `val`, using the global allocator for the block.
     # @let val: The value to be allocated on the heap and shared.
-    # @ret: An `Arc` owning the sole handle to the newly allocated control
-    #   block.
+    # @ret: An `Arc` owning the sole handle to the value.
 
     ret Self::new_in(val, GlobalAlloc)
   }
@@ -65,21 +72,16 @@ sup [T, A: Alloc] Arc[T, A] {
   !public
   !versioned(base="1.0.0", new="1.0.0")
   fun new_in(val: T, alloc: A) -> Arc[T, A] {
-    # Create a new `Arc` by allocating a control block with the given allocator
-    # and moving `val` into it. The strong count starts at one for the handle
+    # Create a new `Arc` by allocating a block with the given allocator and
+    # moving `val` into it. The strong count starts at one for the handle
     # returned here, and the weak count at one for the strong handles
-    # collectively rather than at zero - see `ControlBlock`.
+    # collectively - see `ArcCounts`.
     # @let val: The value to be allocated on the heap and shared.
-    # @let alloc: The allocator used to allocate and deallocate the control
-    #   block.
-    # @ret: An `Arc` owning the sole handle to the newly allocated control
-    #   block.
+    # @let alloc: The allocator used to allocate and free the block.
+    # @ret: An `Arc` owning the sole handle to the value.
 
-    let mut pointer = alloc.allocate[ControlBlock[T]]().expect("Allocation failed")
-    pointer.write(ControlBlock(
-      strong_counter=Atom::new(1_uz),
-      weak_counter=Atom::new(1_uz),
-      val))
+    let pointer = std::mem::header::alloc_block(
+      &alloc, ArcCounts(strong=Atom::new(1_uz), weak=Atom::new(1_uz)), val)
     ret Arc(pointer, alloc)
   }
 
@@ -90,19 +92,21 @@ sup [T, A: Alloc] Arc[T, A] {
     # another thread may add or drop a handle before the answer is read.
     # @ret: The number of `Arc` handles sharing the value.
 
-    ret self.pointer.strong_counter.load()
+    let c = counts(self.pointer)
+    ret c.strong.load()
   }
 
   !public
   !versioned(base="1.0.0", new="1.0.0")
   fun weak_count(&self) -> USize {
-    # How many `Weak` handles currently point at the control block. The count
-    # held collectively by the strong handles is not one of them, so it is
+    # How many `Weak` handles currently point at the block. The count held
+    # collectively by the strong handles is not one of them, so it is
     # subtracted; asking through a live `Arc` means there is always one to
     # subtract.
-    # @ret: The number of `Weak` handles pointing at the control block.
+    # @ret: The number of `Weak` handles pointing at the block.
 
-    ret self.pointer.weak_counter.load() - 1_uz
+    let c = counts(self.pointer)
+    ret c.weak.load() - 1_uz
   }
 }
 
@@ -110,32 +114,57 @@ sup [T, A: Alloc and Clone] Arc[T, A] {
   !public
   !versioned(base="1.0.0", new="1.0.0")
   fun downgrade(&self) -> Weak[T, A] {
-    # Create a `Weak` handle to the same control block. This never touches the
-    # strong count, so it never keeps the value alive; it only keeps the block
-    # itself alive while the weak handle exists.
-    # @ret: A `Weak` handle pointing at the same control block as this `Arc`.
+    # Create a `Weak` handle to the same block. This never touches the strong
+    # count, so it never keeps the value alive; it only keeps the block itself
+    # alive while the weak handle exists.
+    # @ret: A `Weak` handle pointing at the same value as this `Arc`.
 
-    let old_count = self.pointer.weak_counter.fetch_add(1_uz)
+    let c = counts(self.pointer)
+    let old_count = c.weak.fetch_add(1_uz)
     ret Weak(pointer=self.pointer, alloc=self.alloc.clone())
   }
 }
 
-sup [T] Arc[T] ext FwdRef[T] {
+sup [Base, A: Alloc] Arc[dyn Base, A] {
+  # The methods of an `Arc` sharing a `dyn` value: a value whose type is only
+  # known at run time.
+  # @type Base: The type the value is a `dyn` of.
+  # @type A: The allocator the value was allocated with.
+
+  !public
+  !versioned(base="1.0.0", new="1.0.0")
+  fun downcast[Derived: Base](self) -> Res[Arc[Derived, A], Arc[dyn Base, A]] {
+    # Take this share of the value back as the `Derived` it may really be: the
+    # same allocation and counts, typed as one, when it is exactly a `Derived`
+    # (not a subtype of one); otherwise this `Arc`, unchanged. Other shares keep
+    # seeing it as a `dyn Base`.
+    # @type Derived: The type to look for. It must extend `Base`, or be `Base`
+    #   itself to ask whether the value is exactly a `Base`.
+    # @ret: `Pass` with this share as a `Derived`, or `Fail` with this `Arc`.
+
+    let is_derived = std::dynamic::is_exactly[Derived](&self.pointer)
+    case is_derived.not { ret Fail(err=self) }
+    let Self(pointer, alloc) = self
+    ret Pass(val=Arc(pointer=std::dynamic::narrow_pointer[Derived](pointer), alloc=alloc))
+  }
+}
+
+sup [T, A: Alloc] Arc[T, A] ext FwdRef[T] {
   !versioned(base="1.0.0", new="1.0.0")
   cor fwd_ref(&self) -> GenOnce[&T] {
-    gen &self.pointer.val
+    gen &self.pointer
   }
 }
 
 sup [T, A: Alloc and Clone] Arc[T, A] ext Clone {
   !versioned(base="1.0.0", new="1.0.0")
   fun clone(&self) -> Self {
-    # Another handle to the same control block. The count is bumped atomically,
-    # which is what lets this happen through a shared borrow and from any thread
-    # at once - the `Rc` version has to fabricate a mutable pointer to do it.
-    # @ret: A new `Arc` handle sharing this one's control block.
+    # Another handle to the same value. The count is bumped atomically, which is
+    # what lets this happen through a shared borrow and from any thread at once.
+    # @ret: A new `Arc` handle sharing this one's value.
 
-    let old_count = self.pointer.strong_counter.fetch_add(1_uz)
+    let c = counts(self.pointer)
+    let old_count = c.strong.fetch_add(1_uz)
     ret Arc(pointer=self.pointer, alloc=self.alloc.clone())
   }
 }
@@ -147,18 +176,17 @@ sup [T, A: Alloc] Arc[T, A] ext Drop {
     # that destroys the value, and it is the only one: `fetch_sub` hands back
     # the count from before, so exactly one caller sees the one. It then
     # releases the count the strong handles held collectively, and whichever of
-    # that and the last `Weak` finishes second frees the block. Only the `val`
-    # field is moved out and dropped - reading the whole block would race the
-    # other threads' atomic operations on the counters. The value is destroyed
-    # before the block is, and a `Weak` never reads a destroyed value because
-    # `upgrade` refuses once the strong count is zero.
+    # that and the last `Weak` takes the weak count to zero frees the block. The
+    # value is destroyed before the block is, and a `Weak` never reads a
+    # destroyed value because `upgrade` refuses once the strong count is zero.
 
-    let Self(mut pointer, alloc) = self
+    let Self(pointer, alloc) = self
+    let c = counts(pointer)
 
-    case pointer.strong_counter.fetch_sub(1_uz) == 1_uz {
-      drop(NonNull[T]::from_mut(&mut pointer.val).read())
-      case pointer.weak_counter.fetch_sub(1_uz) == 1_uz {
-        alloc.deallocate(pointer)
+    case c.strong.fetch_sub(1_uz) == 1_uz {
+      pointer.drop_pointee()
+      case c.weak.fetch_sub(1_uz) == 1_uz {
+        std::mem::header::free_block[ArcCounts](&alloc, pointer)
       }
     }
   }
