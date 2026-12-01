@@ -127,14 +127,14 @@ sup [T: Serial] T ext Serializer {
 sup [T: AutoSerial] T ext Serializer {
   fun save(obj: &mut Self) -> Vec[U8] {
     let mut ar = Archive()
-    obj.serialize(&mut ar)
+    obj.serialize(&mut ar).expect("AutoSerial::serialize failed while saving")
     ret ar.take_output()
   }
 
   fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
     let mut ar = Archive::new_for_loading(bytes)
     let mut obj = T()
-    obj.serialize(&mut ar)
+    obj.serialize(&mut ar)?
     ar.expect_end()?
     ret Pass(val=obj)
   }
