@@ -1,0 +1,151 @@
+use std::range::Range
+use std::mem::ops::size_of
+use std::string_view::Utf8Err
+
+!public !zero_type
+cls SerialErr { }
+
+!public
+cls Serial { }
+
+sup Serial {
+  !public
+  !abstract_method
+  fun save(&self, ar: &mut Archive) -> Vec[U8] { }
+
+  !public
+  !abstract_method
+  fun load(&mut self, ar: &Archive) -> Self { }
+}
+
+!public
+cls AutoSerial { }
+
+sup AutoSerial {
+  !public
+  !abstract_method
+  fun serialize(&mut self, ar: &mut Archive) -> Void { }
+}
+
+!public
+cls Archive {
+  output: Vec[U8]
+  input: Vec[U8]
+  pos: USize
+  loading: Bool
+}
+
+sup Archive {
+  !public
+  fun new_for_loading(data: &View[U8]) -> Self {
+    ret Self(input=Vec[U8]::from(data), loading=true)
+  }
+
+  !public
+  fun write[T: Serializer](&mut self, obj: &mut T) -> Res[Void, SerialErr] {
+    case self.loading { ret Fail(err=SerialErr) }
+    let partial = T::save(obj)
+    detail::write_length(&mut self.output, partial.len())
+    self.output.append_from_view(&partial)
+    ret Pass[Void]()
+  }
+
+  !public
+  fun read[T: Serializer](&mut self, obj: &mut T) -> Res[Void, SerialErr] {
+    case self.loading.not { ret Fail(err=SerialErr) }
+    case self.input.len() - self.pos < size_of[U64]() { ret Fail(err=SerialErr) }
+    let partial_size = detail::read_length(self.input[self.pos to self.pos + size_of[U64]()])?
+    self.pos += size_of[U64]()
+
+    case self.input.len() - self.pos < partial_size { ret Fail(err=SerialErr) }
+    let partial = self.input[self.pos to self.pos + partial_size]
+    self.pos += partial_size
+    obj@ = T::load(partial)?
+    ret Pass[Void]()
+  }
+
+  !package
+  fun at_end(&self) -> Bool {
+    ret self.pos == self.input.len()
+  }
+
+  !package
+  fun take_output(self) -> Vec[U8] {
+    ret self.output
+  }
+
+  !package
+  fun expect_end(&self) -> Res[Void, SerialErr] {
+    ret case self.at_end().not { Fail(err=SerialErr) } else { Pass[Void]() }
+  }
+}
+
+!public
+cls Serializer { }
+
+sup Serializer {
+  !public
+  !abstract_method
+  fun save(obj: &mut Self) -> Vec[U8] { }
+
+  !public
+  !abstract_method
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] { }
+}
+
+sup [T: Serial] T ext Serializer {
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let mut ar = Archive()
+    obj.save(&mut ar)
+    ret ar.take_output()
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    let ar = Archive::new_for_loading(bytes)
+    let mut obj = T()
+    obj.load(&ar)
+    ar.expect_end()?
+    ret Pass(val=obj)
+  }
+}
+
+sup [T: AutoSerial] T ext Serializer {
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let mut ar = Archive()
+    obj.serialize(&mut ar)
+    ret ar.take_output()
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    let mut ar = Archive::new_for_loading(bytes)
+    let mut obj = T()
+    obj.serialize(&mut ar)
+    ar.expect_end()?
+    ret Pass(val=obj)
+  }
+}
+
+sup Str ext Serializer {
+  fun save(obj: &mut Self) -> Vec[U8] {
+    ret Vec[U8]::from(obj.view_ref())
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    ret Str::from_utf8(bytes).map_err[SerialErr](|e: Utf8Err| SerialErr)
+  }
+}
+
+sup Bool ext Serializer {
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let mut out = Vec[U8]::new()
+    out.append(case obj@ { 1_u8 } else { 0_u8 })
+    ret out
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    case bytes.len() != 1_uz { ret Fail(err=SerialErr) }
+    let byte = bytes[0_uz]@
+    case byte > 1_u8 { ret Fail(err=SerialErr) }
+    ret Pass(val=byte == 1_u8)
+  }
+}
