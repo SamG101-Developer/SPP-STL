@@ -687,6 +687,50 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
+  fun hypot(self, that: Self) -> Self {
+    # The length of the hypotenuse, `sqrt(self^2 + that^2)`, without the
+    # overflow (or underflow) of squaring either part: the larger part is
+    # factored out, so only a ratio of at most 1 is squared. Stops on a NaN or
+    # infinite result, and on an infinite or NaN part, as the other arithmetic
+    # does (`hypot_ieee` gives IEEE's infinity for an infinite part).
+    # @let that: The other side.
+    # @ret: The hypotenuse.
+    let a = self.abs()
+    let b = that.abs()
+    let big = a.max(b)
+    let small = a.min(b)
+    case big.is_zero() { ret Self::zero() }
+    let r = small / big
+    ret big * r.mul_add(r, Self::one()).sqrt()
+  }
+
+  !public !inline
+  fun hypot_checked(self, that: Self) -> Opt[Self] {
+    let (val, raised) = self.hypot_raised(that)
+    ret case raised { None } else { Some(val) }
+  }
+
+  !public !inline
+  fun hypot_raised(self, that: Self) -> (Self, Bool) {
+    let val = self.hypot_ieee(that)
+    ret (val, val.is_finite().not)
+  }
+
+  !public !inline
+  fun hypot_ieee(self, that: Self) -> Self {
+    # `hypot` with no check, as IEEE 754 defines it: an infinite part gives
+    # positive infinity even beside a NaN, then a NaN part gives a NaN.
+    case self.is_infinite() or that.is_infinite() { ret Self::inf() }
+    let a = self.abs()
+    let b = that.abs()
+    let big = a.max(b)
+    let small = a.min(b)
+    case big.is_zero() { ret Self::zero() }
+    let r = small.div_ieee(big)
+    ret big.mul_ieee(r.mul_add_ieee(r, Self::one()).sqrt_ieee())
+  }
+
+  !public !inline
   fun copysign(self, sign: Self) -> Self {
     # This value's magnitude with `sign`'s sign, a NaN's or a zero's included.
     # Never stops: it only moves the sign bit.
