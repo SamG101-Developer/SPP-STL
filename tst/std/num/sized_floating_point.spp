@@ -352,6 +352,24 @@ fun test_the_maths_functions_checked_and_raised_forms() -> Void {
 }
 
 !test(group="std/num/sized_floating_point")
+fun test_mul_add_rounds_once() -> Void {
+  std::debug::assert(2.0_f64.mul_add(3.0_f64, 1.0_f64) == 7.0_f64, "2 * 3 + 1 is 7")
+  std::debug::assert(-1.5_f64.mul_add(4.0_f64, 0.5_f64) == -5.5_f64, "a negative product")
+
+  # (1 + e)(1 - e) is 1 - e², which rounds to 1 unless the multiply is fused
+  # (e = 2^-27, so e² is under half an ulp of 1): fused, "- 1" leaves -e².
+  let a = 1.000000007450580596923828125_f64
+  let b = 0.999999992549419403076171875_f64
+  std::debug::assert(a.mul_add(b, -1.0_f64) < 0.0_f64, "fused: the tiny product survives")
+  std::debug::assert(a.mul_add_ieee(b, -1.0_f64) < 0.0_f64, "the IEEE form is fused too")
+
+  let max = std::intrinsics::float_max_val[F64]()
+  std::debug::assert(max.mul_add_checked(2.0_f64, 0.0_f64).is_none(), "an overflow is None")
+  let (big, raised) = max.mul_add_raised(2.0_f64, 0.0_f64)
+  std::debug::assert(raised and big.is_positive_infinity(), "an overflow raises, with IEEE's infinity")
+}
+
+!test(group="std/num/sized_floating_point")
 fun test_copysign_moves_only_the_sign() -> Void {
   std::debug::assert(1.5_f64.copysign(-2.0_f64) == -1.5_f64, "takes a negative sign")
   std::debug::assert(-1.5_f64.copysign(3.0_f64) == 1.5_f64, "takes a positive sign")

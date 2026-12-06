@@ -18,6 +18,7 @@ use std::ops::div::DivAssign
 use std::ops::eq::Eq
 use std::ops::mul::Mul
 use std::ops::mul::MulAssign
+use std::ops::neg::Neg
 use std::ops::ord::Ord
 use std::ops::pow::Pow
 use std::ops::rem::Rem
@@ -272,6 +273,14 @@ sup [cmp w: U32] SizedFloatingPoint[w] ext SubAssign {
   !versioned(base="1.0.0", new="1.0.0")
   cmp fun sub_assign(&mut self, that: Self) -> Void {
     intrinsics::float_sub_assign(self, that)
+  }
+}
+
+sup [cmp w: U32] SizedFloatingPoint[w] ext Neg {
+  !inline
+  !versioned(base="1.0.0", new="1.0.0")
+  cmp fun neg(self) -> Self {
+    ret intrinsics::float_neg(self)
   }
 }
 
@@ -650,8 +659,31 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 
   !public !inline
   !versioned(base="1.0.0", new="1.0.0")
-  cmp fun neg(self) -> Self {
-    ret intrinsics::float_neg(self)
+  fun mul_add(self, a: Self, b: Self) -> Self {
+    # `self * a + b`, rounded once rather than after the multiply too (a fused
+    # multiply-add): more accurate, and one instruction where the target has it.
+    # Stops on a NaN or infinite result, as the other arithmetic does.
+    # @let a: The value to multiply by.
+    # @let b: The value to add to the product.
+    # @ret: The fused result.
+    ret intrinsics::float_fma(self, a, b)
+  }
+
+  !public !inline
+  fun mul_add_checked(self, a: Self, b: Self) -> Opt[Self] {
+    let (val, raised) = self.mul_add_raised(a, b)
+    ret case raised { None } else { Some(val) }
+  }
+
+  !public !inline
+  fun mul_add_raised(self, a: Self, b: Self) -> (Self, Bool) {
+    let val = self.mul_add_ieee(a, b)
+    ret (val, val.is_finite().not)
+  }
+
+  !public !inline
+  fun mul_add_ieee(self, a: Self, b: Self) -> Self {
+    ret intrinsics::float_fma_ieee(self, a, b)
   }
 
   !public !inline

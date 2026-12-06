@@ -56,6 +56,18 @@ fun test_negation_flips_the_sign() -> Void {
   std::debug::assert(0.neg() == 0, "zero negates to itself")
 }
 
+fun negate_through_neg[T: std::ops::neg::Neg](value: T) -> T {
+  ret value.neg()
+}
+
+!test(group="std/num/sized_integer_signed")
+fun test_negation_through_the_neg_trait() -> Void {
+  # Signed integers and floats negate through the `Neg` trait, so a generic bound reaches the same intrinsic.
+  std::debug::assert(negate_through_neg(5) == -5, "an integer through the bound")
+  std::debug::assert(negate_through_neg(-7_s64) == 7_s64, "a wider one too")
+  std::debug::assert(negate_through_neg(2.5_f64) == -2.5_f64, "and a float")
+}
+
 !test(group="std/num/sized_integer_signed")
 fun test_abs_takes_the_magnitude() -> Void {
   std::debug::assert((-5).abs() == 5, "a negative")
