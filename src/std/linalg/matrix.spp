@@ -1,0 +1,142 @@
+use std::clone::Clone
+use std::range::Range
+use std::mem::pointer::NonNull
+use std::num::bases::One
+use std::num::bases::Zero
+use std::ops::fwd::FwdMut
+use std::ops::fwd::FwdRef
+
+cls MatrixView[T, cmp n: USize, cmp m: USize] {
+  # Like Vec and Arr has a View, a Matrix has a corresponding MatrixView, so
+  # that lightweight operations don't need re-allocations.
+  # @type T: The matrix view's element type.
+  # @cmp n: The matrix view's width.
+  # @cmp m: The matrix view's height.
+  # @let pointer: The pointer in memory of the head of the matrix.
+
+  !package
+  pointer: NonNull[Arr[T, m]]
+}
+
+cls Matrix[T, cmp n: USize, cmp m: USize] {
+  # The Matrix class is the stack-allocated, owned matrix type, with an n x m
+  # size. It forwards to the MatrixView type, sharing its operations.
+  # @type T: The matrix's element type.
+  # @cmp n: The matrix's width.
+  # @cmp m: The matrix's height.
+  # @let rows: The rows of elements inside the matrix.
+
+  !package
+  rows: Arr[Arr[T, m], n]
+}
+
+type VectorView[T, cmp n: USize] = MatrixView[T, n, 1_uz]
+type Vector[T, cmp n: USize] = Matrix[T, n, 1_uz]
+
+sup [T, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext FwdMut[MatrixView[T, n, m]] {
+  cor fwd_mut(&mut self) -> GenOnce[&mut MatrixView[T, n, m]] {
+    let mut view = MatrixView[T, n, m](pointer=self.rows.ptr())
+    gen &mut view
+  }
+}
+
+sup [T, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext FwdRef[MatrixView[T, n, m]] {
+  cor fwd_ref(&self) -> GenOnce[&MatrixView[T, n, m]] {
+    let view = MatrixView[T, n, m](pointer=self.rows.ptr())
+    gen &view
+  }
+}
+
+sup [T: Zero, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Zero {
+  fun zero() -> Self {
+    ret Self(rows=Arr[Arr[T, m], n]::zero())
+  }
+
+  fun is_zero(&self) -> Bool {
+    ret self.rows.iter_ref().all(|row: &Arr[T, m]| row.is_zero())
+  }
+}
+
+sup [T: One, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext One {
+  fun one() -> Self {
+    ret Self(rows=Arr[Arr[T, m], n]::one())
+  }
+
+  fun is_one(&self) -> Bool {
+    ret self.rows.iter_ref().all(|row: &Arr[T, m]| row.is_one())
+  }
+}
+
+sup [T, cmp n: USize, cmp m: USize] Matrix [T, n, m] {
+  fun from_rows(rows: Arr[Arr[T, m], n]) -> Self {
+    ret Self(rows)
+  }
+
+  fun from_cols(cols: Arr[Arr[T, n], m]) -> Self {
+    ret Matrix[T, m, n]::from_rows(cols).into_transposed()
+  }
+
+  !public
+  fun into_transposed(self) -> Matrix[T, m, n] {
+    # Moves each element to its transposed slot, so no clone is needed. The
+    # output starts zero-filled, and each element is written through a pointer,
+    # so the zeroed bytes are never dropped as if they were a `T`.
+    let mut out = Arr[Arr[T, n], m]()
+    let mut i = 0_uz
+    loop row in self.rows.iter_mov() {
+      let mut j = 0_uz
+      loop elem in row.iter_mov() {
+        NonNull[T]::from_mut(out[mut j][mut i]).write(elem)
+        j += 1_uz
+      }
+      i += 1_uz
+    }
+    ret Matrix[T, m, n](rows=out)
+  }
+}
+
+sup [T: Zero and One, cmp n: USize] Matrix [T, n, n] {
+  fun from_identity() -> Self {
+    # Every row is n wide, so no row is built from parts of varying sizes:
+    # start from all zeros and write a one down the diagonal.
+    let mut rows = Arr[Arr[T, n], n]::zero()
+    loop i in Range::between(0_uz, n) {
+      rows[mut i][mut i]@ = T::one()
+    }
+    ret Self::from_rows(rows)
+  }
+}
+
+sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !package
+  fun rows(&self) -> View[Arr[T, m]] {
+    # The n rows as one view: they are contiguous from the pointer.
+    ret View[Arr[T, m]](pointer=self.pointer, length=n)
+  }
+}
+
+sup [T: Clone, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun transpose(&self) -> Matrix[T, m, n] {
+    ret Matrix::from(self).into_transposed()
+  }
+}
+
+sup [T: Clone, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Clone {
+  fun clone(&self) -> Self {
+    ret Self(rows=self.rows.clone())
+  }
+}
+
+sup [T: Clone, cmp n: USize, cmp m: USize] Matrix[T, n, m] {
+  !public
+  fun from(that: &MatrixView[T, n, m]) -> Self {
+    # A view has no rows of its own to clone, only the pointer to them.
+    let rows = that.rows()
+    let mut out = Arr[Arr[T, m], n]()
+    loop i in Range::between(0_uz, n) {
+      NonNull[Arr[T, m]]::from_mut(out[mut i]).write(rows[i].clone())
+    }
+    ret Self(rows=out)
+  }
+}
