@@ -56,3 +56,24 @@ fun test_a_dangling_pointer_is_aligned_but_never_read() -> Void {
   let ptr = std::mem::pointer::NonNull[S32]::dangling()
   std::debug::assert(ptr.is_aligned(4_uz), "the placeholder is aligned for its type")
 }
+
+!test(group="std/mem/pointer")
+fun test_add_steps_by_whole_elements() -> Void {
+  let mut arr = [10_s32, 20_s32, 30_s32, 40_s32]
+  let ptr = std::mem::pointer::NonNull[S32]::from_mut(arr[mut 0_uz])
+  std::debug::assert(ptr.add(0_uz).read() == 10_s32, "no step is the same element")
+  std::debug::assert(ptr.add(2_uz).read() == 30_s32, "two elements on, not two bytes")
+  std::debug::assert(ptr.add(3_uz).sub(1_uz).read() == 30_s32, "sub steps back by elements")
+}
+
+!test(group="std/mem/pointer")
+fun test_add_scales_by_the_element_size() -> Void {
+  # Wider elements, so a step measured in bytes would land mid-element.
+  let mut arr = [1_u64, 2_u64, 3_u64]
+  let ptr = std::mem::pointer::NonNull[U64]::from_mut(arr[mut 0_uz])
+  std::debug::assert(ptr.add(2_uz).read() == 3_u64, "eight bytes per step")
+
+  let mut rows = [[1_u8, 2_u8, 3_u8], [4_u8, 5_u8, 6_u8]]
+  let row = std::mem::pointer::NonNull[Arr[U8, 3_uz]]::from_mut(rows[mut 0_uz])
+  std::debug::assert(row.add(1_uz).read()[1_uz] == 5_u8, "one step is a whole row")
+}
