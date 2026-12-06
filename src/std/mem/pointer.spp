@@ -265,6 +265,32 @@ sup [T] NonNull[T] {
     # reason: a `dyn` pointee is destroyed by its vtable's destructor. The value
     # must not be read or destroyed again afterwards.
   }
+
+  !package !always_inline
+  !intrinsic(name="std.mem.pointer.NonNull.add")
+  !versioned(base="1.0.0", new="1.0.0")
+  fun add(self, n: USize) -> NonNull[T] {
+    # The address `n` whole `T`s after this one: `n * size_of[T]` bytes on, for
+    # walking a buffer of `T`s by element, such as a strided matrix view. A
+    # zero-sized `T` stays put. Not for a `dyn` pointer, which has no fixed
+    # element size.
+    #
+    # Precondition: as `add_bytes`, the result is inside the same allocation as
+    # `self`, or one past its end, and `n * size_of[T]` fits in an `SSize`.
+    # Neither is checked, so this stays `!package`.
+    # @let n: The number of elements to step forwards.
+    # @ret: A pointer `n` elements after `self`.
+  }
+
+  !package !always_inline
+  !intrinsic(name="std.mem.pointer.NonNull.sub")
+  !versioned(base="1.0.0", new="1.0.0")
+  fun sub(self, n: USize) -> NonNull[T] {
+    # The address `n` whole `T`s before this one; see `add`, whose precondition
+    # it shares.
+    # @let n: The number of elements to step backwards.
+    # @ret: A pointer `n` elements before `self`.
+  }
 }
 
 sup NonNull[U8] {
