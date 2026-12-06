@@ -1,10 +1,10 @@
+use std::range::Range
+use std::string_view::Utf8Err
+use std::mem::ops::size_of
 use std::num::float8::Float8
 use std::num::sized_floating_point::SizedFloatingPoint
 use std::num::sized_integer_signed::SizedIntegerSigned
 use std::num::sized_integer_unsigned::SizedIntegerUnsigned
-use std::range::Range
-use std::mem::ops::size_of
-use std::string_view::Utf8Err
 
 !public !zero_type
 cls SerialErr { }
@@ -26,6 +26,10 @@ sup Serial {
 cls AutoSerial { }
 
 sup AutoSerial {
+  # One function for both directions, usually `ret ar.transfer(&mut self.a, &mut
+  # self.b)`. Loading fails on bad or missing bytes; saving cannot fail, so a
+  # `Fail` while saving is a bug in the implementation and aborts.
+
   !public
   !abstract_method
   fun serialize(&mut self, ar: &mut Archive) -> Res[Void, SerialErr] { }
@@ -56,6 +60,13 @@ sup Archive {
 
   !public
   fun read[T: Serializer](&mut self, obj: &mut T) -> Res[Void, SerialErr] {
+    obj@ = self.read_value[T]()?
+    ret Pass[Void]()
+  }
+
+  !package
+  fun read_value[T: Serializer](&mut self) -> Res[T, SerialErr] {
+    # As `read`, the value returned rather than written over an existing one.
     case self.loading.not { ret Fail(err=SerialErr) }
     case self.input.len() - self.pos < size_of[U64]() { ret Fail(err=SerialErr) }
     let partial_size = detail::read_length(self.input[self.pos to self.pos + size_of[U64]()])?
@@ -64,8 +75,7 @@ sup Archive {
     case self.input.len() - self.pos < partial_size { ret Fail(err=SerialErr) }
     let partial = self.input[self.pos to self.pos + partial_size]
     self.pos += partial_size
-    obj@ = T::load(partial)?
-    ret Pass[Void]()
+    ret T::load(partial)
   }
 
   !package
@@ -150,14 +160,50 @@ sup Str ext Serializer {
   }
 }
 
-sup Bool ext Serializer {
+!package
+cls WireScalar {
+  # A fixed-width value: a number, a `Bool` or a `Char`. It writes itself into a
+  # buffer with no length of its own, so a `Vec` of them is one width byte and
+  # the elements back to back (no length prefix and no buffer per element), and
+  # the blanket block below makes each one a `Serializer` too.
+}
+
+sup WireScalar {
+  !package
+  !abstract_method
+  fun wire_width() -> U8 { }
+
+  !package
+  !abstract_method
+  fun write_wire(&self, out: &mut Vec[U8]) -> Void { }
+
+  !package
+  !abstract_method
+  fun read_wire(bytes: &View[U8]) -> Res[Self, SerialErr] { }
+}
+
+sup [T: WireScalar] T ext Serializer {
   fun save(obj: &mut Self) -> Vec[U8] {
-    let mut out = Vec[U8]::new()
-    out.append(case obj@ { 1_u8 } else { 0_u8 })
+    let mut out = Vec[U8]::new_with_capacity(USize::from(T::wire_width()))
+    obj.write_wire(&mut out)
     ret out
   }
 
   fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    ret T::read_wire(bytes)
+  }
+}
+
+sup Bool ext WireScalar {
+  fun wire_width() -> U8 {
+    ret 1_u8
+  }
+
+  fun write_wire(&self, out: &mut Vec[U8]) -> Void {
+    out.append(case self@ { 1_u8 } else { 0_u8 })
+  }
+
+  fun read_wire(bytes: &View[U8]) -> Res[Self, SerialErr] {
     case bytes.len() != 1_uz { ret Fail(err=SerialErr) }
     let byte = bytes[0_uz]@
     case byte > 1_u8 { ret Fail(err=SerialErr) }
@@ -165,57 +211,143 @@ sup Bool ext Serializer {
   }
 }
 
-# Numbers, one block per kind over every width the wire form holds (up to 64 bits: `U8` to `U64`, `S8` to `S64`, `F16`
-# to `F64`, and `USize`/`SSize`). An integer is its bytes at its own width, least significant first, and loads from any
-# width up to 8 bytes that holds the value. A float is its IEEE-754 bit pattern the same way, but loads only from
-# exactly its own width: its bits at another width are another value.
+sup Char ext WireScalar {
+  # A `Char` is its code point as a `U32`, read back from any width up to 8
+  # bytes as an integer is; a value that is no Unicode scalar value (a
+  # surrogate, or past 0x10ffff) is `Fail`.
 
-sup [cmp w: U32 and w <= 64_u32] SizedIntegerUnsigned[w] ext Serializer {
-  fun save(obj: &mut Self) -> Vec[U8] {
-    let mut out = Vec[U8]::new()
-    detail::write_integer(&mut out, obj@)
-    ret out
+  fun wire_width() -> U8 {
+    ret 4_u8
   }
 
-  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+  fun write_wire(&self, out: &mut Vec[U8]) -> Void {
+    detail::write_integer(out, self.code_point())
+  }
+
+  fun read_wire(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    let code_point = detail::read_unsigned[32_u32](bytes)?
+    ret case Char::try_from(code_point) of {
+      is Some(val) { Pass(val=val) }
+      else { Fail(err=SerialErr) }
+    }
+  }
+}
+
+sup [cmp w: U32 and w <= 64_u32] SizedIntegerUnsigned[w] ext WireScalar {
+  # Numbers, one block per kind over every width the wire form holds (up to 64
+  # bits: `U8` to `U64`, `S8` to `S64`, `F16` to `F64`, and `USize`/`SSize`). An
+  # integer is its bytes at its own width, least significant first, and loads
+  # from any width up to 8 bytes that holds the value. A float is its IEEE-754
+  # bit pattern the same way, but loads only from exactly its own width: its
+  # bits at another width are another value.
+
+  fun wire_width() -> U8 {
+    ret U8::from(w / 8_u32)
+  }
+
+  fun write_wire(&self, out: &mut Vec[U8]) -> Void {
+    detail::write_integer(out, self@)
+  }
+
+  fun read_wire(bytes: &View[U8]) -> Res[Self, SerialErr] {
     ret detail::read_unsigned[w](bytes)
   }
 }
 
-sup [cmp w: U32 and w <= 64_u32] SizedIntegerSigned[w] ext Serializer {
-  fun save(obj: &mut Self) -> Vec[U8] {
-    let mut out = Vec[U8]::new()
-    detail::write_integer(&mut out, obj@)
-    ret out
+sup [cmp w: U32 and w <= 64_u32] SizedIntegerSigned[w] ext WireScalar {
+  fun wire_width() -> U8 {
+    ret U8::from(w / 8_u32)
   }
 
-  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+  fun write_wire(&self, out: &mut Vec[U8]) -> Void {
+    detail::write_integer(out, self@)
+  }
+
+  fun read_wire(bytes: &View[U8]) -> Res[Self, SerialErr] {
     ret detail::read_signed[w](bytes)
   }
 }
 
-sup [cmp w: U32 and w <= 64_u32] SizedFloatingPoint[w] ext Serializer {
-  fun save(obj: &mut Self) -> Vec[U8] {
-    let mut out = Vec[U8]::new()
-    detail::write_integer(&mut out, intrinsics::bit_cast[SizedIntegerUnsigned[w]](obj@))
-    ret out
+sup [cmp w: U32 and w <= 64_u32] SizedFloatingPoint[w] ext WireScalar {
+  fun wire_width() -> U8 {
+    ret U8::from(w / 8_u32)
   }
 
-  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+  fun write_wire(&self, out: &mut Vec[U8]) -> Void {
+    detail::write_integer(out, intrinsics::bit_cast[SizedIntegerUnsigned[w]](self@))
+  }
+
+  fun read_wire(bytes: &View[U8]) -> Res[Self, SerialErr] {
     case bytes.len() != USize::from(w / 8_u32) { ret Fail(err=SerialErr) }
     ret Pass(val=intrinsics::bit_cast[Self](detail::read_unsigned[w](bytes)?))
   }
 }
 
-sup Float8 ext Serializer {
+sup Float8 ext WireScalar {
+  fun wire_width() -> U8 {
+    ret 1_u8
+  }
+
+  fun write_wire(&self, out: &mut Vec[U8]) -> Void {
+    out.append(intrinsics::bit_cast[U8](self@))
+  }
+
+  fun read_wire(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    case bytes.len() != 1_uz { ret Fail(err=SerialErr) }
+    ret Pass(val=intrinsics::bit_cast[Float8](bytes[0_uz]@))
+  }
+}
+
+sup [T: Serializer] Vec[T] ext Serializer {
+  # A `Vec` of any `Serializer` is its elements through an archive, each
+  # length-prefixed, read until the bytes run out.
+
   fun save(obj: &mut Self) -> Vec[U8] {
-    let mut out = Vec[U8]::new()
-    out.append(intrinsics::bit_cast[U8](obj@))
+    let mut ar = Archive()
+    loop item in obj.iter_mut() {
+      ar.write(item).unwrap()
+    }
+    ret ar.take_output()
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    let mut ar = Archive::new_for_loading(bytes)
+    let mut out = Vec[T]::new()
+    loop ar.at_end().not {
+      out.append(ar.read_value[T]()?)
+    }
+    ret Pass(val=out)
+  }
+}
+
+sup [T: WireScalar and Serializer] Vec[T] ext Serializer {
+  # A `Vec` of a `WireScalar` (narrower, so it wins) is the element width as one
+  # byte, then the elements back to back. Each element is read from that width,
+  # so a `Vec[U16]` loads as a `Vec[U32]` as a lone `U16` does; a width of 0, or
+  # bytes that are not a whole number of elements, is `Fail`.
+
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let width = T::wire_width()
+    let mut out = Vec[U8]::new_with_capacity(1_uz + obj.len() * USize::from(width))
+    out.append(width)
+    loop item in obj.iter_ref() {
+      item.write_wire(&mut out)
+    }
     ret out
   }
 
   fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
-    case bytes.len() != 1_uz { ret Fail(err=SerialErr) }
-    ret Pass(val=intrinsics::bit_cast[Float8](bytes[0_uz]@))
+    case bytes.len() == 0_uz { ret Fail(err=SerialErr) }
+    let width = USize::from(bytes[0_uz]@)
+    let count = bytes.len() - 1_uz
+    case width == 0_uz or count % width != 0_uz { ret Fail(err=SerialErr) }
+
+    let mut out = Vec[T]::new_with_capacity(count / width)
+    let mut pos = 1_uz
+    loop pos < bytes.len() {
+      out.append(T::read_wire(bytes[pos to pos + width])?)
+      pos += width
+    }
+    ret Pass(val=out)
   }
 }
