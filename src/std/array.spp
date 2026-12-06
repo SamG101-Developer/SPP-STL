@@ -8,6 +8,7 @@ use std::format::Format
 use std::format::Formatter
 use std::io::StreamErr
 use std::iterator::Iterator
+use std::mem::pointer::NonNull
 use std::range::Range
 use std::num::bases::One
 use std::num::bases::Zero
@@ -98,6 +99,23 @@ sup [T: Copy, cmp n: USize] Arr[T, n] {
 
 sup [T: Copy, cmp n: USize] Arr[T, n] ext Copy { }
 
+sup [T: Clone, cmp n: USize] Arr[T, n] ext Clone {
+  !versioned(base="1.0.0", new="1.0.0")
+  fun clone(&self) -> Self {
+    # Clones each element into a new array. The array starts zero-filled, and
+    # each clone is written into its slot through a pointer, so the zeroed bytes
+    # are never dropped as if they were a `T` (fatal for an `Rc` or `Single`).
+    # A bytewise copy would share any heap memory the elements own.
+    # @ret: The independent copy.
+
+    let mut out = Self()
+    loop i in Range::between(0_uz, n) {
+      NonNull[T]::from_mut(out[mut i]).write(self[i].clone())
+    }
+    ret out
+  }
+}
+
 sup [T, cmp n: USize] Arr[T, n] ext IterMov[T] {
   !intrinsic(name="std.array.Arr.iter_mov")
   !versioned(base="1.0.0", new="1.0.0")
@@ -185,10 +203,11 @@ sup [T, cmp n: USize] Arr[T, n] {
   }
 }
 
-# sup [T, cmp n: USize, cmp m: USize] Arr[T, n] ext Add[Arr[T, m], Arr[T, n + m]] {
-#   fun add(self, that: Arr[T, m]) -> Arr[T, n + m] {
-#     let out = Arr[T, n + m]::new()
-#     loop (i, elem) in self.iter_mov().enumerate() { out[mut i]@ = elem }
-#     loop (i, elem) in that.iter_mov().enumerate() { out[mut n + i]@ = elem }
-#   }
-# }
+sup [T, cmp n: USize, cmp m: USize] Arr[T, n] ext Add[Arr[T, m], Arr[T, n + m]] {
+  fun add(self, that: Arr[T, m]) -> Arr[T, n + m] {
+    # The inverse of `split_at`: both arrays move whole into one C-layout pair,
+    # which has no padding (both halves have T's alignment), so it is exactly
+    # an `Arr[T, n + m]`. Nothing is copied or dropped per element.
+    ret std::mem::ops::transmute[B=Arr[T, n + m]](ArrParts[T, n, m](head=self, tail=that))
+  }
+}
