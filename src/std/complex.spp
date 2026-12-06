@@ -1,0 +1,228 @@
+use std::clone::Clone
+use std::consts::Consts
+use std::num::bases::Num
+use std::num::bases::One
+use std::num::bases::Zero
+use std::num::sized_floating_point::SizedFloatingPoint
+use std::num::sized_integer::SizedInteger
+use std::ops::add::Add
+use std::ops::div::Div
+use std::ops::eq::Eq
+use std::ops::mul::Mul
+use std::ops::neg::Neg
+use std::ops::rem::Rem
+use std::ops::sub::Sub
+
+cls Complex[T: Num] {
+  re: T
+  im: T
+}
+
+sup [T: Num and Copy] Complex[T] ext Copy { }
+
+sup [T: Num and Clone] Complex[T] ext Clone {
+  fun clone(&self) -> Self {
+    let re = self.re.clone()
+    let im = self.im.clone()
+    ret Self(re, im)
+  }
+}
+
+sup [T: Num, U: Num and From[T]] Complex[T] ext From[Complex[U]] {
+  fun from(that: Complex[U]) -> Self {
+    let re = U::from(that.re)
+    let im = U::from(that.im)
+    ret Self(re, im)
+  }
+}
+
+sup [T: Num and Zero and Eq] Complex[T] ext Zero {
+  fun zero() -> Self {
+    let re = T::zero()
+    let im = T::zero()
+    ret Self(re, im)
+  }
+
+  fun is_zero(&self) -> Bool {
+    ret self.re == T::zero() and self.im == T::zero()
+  }
+}
+
+sup [T: Num and One and Eq] Complex[T] ext One {
+  fun one() -> Self {
+    let re = T::one()
+    let im = T::one()
+    ret Self(re, im)
+  }
+
+  fun is_one(&self) -> Bool {
+    ret self.re == T::one() and self.im == T::one()
+  }
+}
+
+sup [T: Num and Add] Complex[T] ext Add {
+  fun add(self, that: Self) -> Self {
+    let re = self.re + that.re
+    let im = self.im + that.im
+    ret Self(re, im)
+  }
+}
+
+sup [T: Num and Sub] Complex[T] ext Sub {
+  fun sub(self, that: Self) -> Self {
+    let re = self.re - that.re
+    let im = self.im - that.im
+    ret Self(re, im)
+  }
+}
+
+sup [T: Num and Mul and Sub] Complex[T] ext Mul {
+  fun mul(self, that: Self) -> Self {
+    let re = (self.re * that.re) - (self.im * that.im)
+    let im = (self.re * that.im) - (self.im * that.re)
+    ret Self(re, im)
+  }
+}
+
+sup [T: Num and Div and Mul and Add and Sub] Complex[T] ext Div {
+  fun div(self, that: Self) -> Self {
+    let d = (that.re * that.re + that.im * that.im)
+    let re = (self.re * that.re + self.im * that.im) / d
+    let im = (self.im * that.re - self.re * that.im) / d
+    ret Self(re, im)
+  }
+}
+
+sup [T: Num and Neg] Complex[T] ext Neg {
+  fun neg(self) -> Self {
+    let re = self.re.neg()
+    let im = self.im.neg()
+    ret Self(re, im)
+  }
+}
+
+sup [T: Num and Eq] Complex[T] {
+  fun eq(&self, that: Self) -> Bool {
+    ret self.re == that.re and self.im == that.im
+  }
+}
+
+sup [T: Num and Neg] Complex[T] {
+  fun conj(self) -> Self {
+    let re = self.re
+    let im = self.im.neg()
+    ret Self(re, im)
+  }
+}
+
+sup [T: Num and Mul] Complex[T] {
+  fun scale(self, k: T) -> Self {
+    let re = self.re * k
+    let im = self.im * k
+    ret Self(re, im)
+  }
+}
+
+sup [cmp w: U32] Complex[SizedFloatingPoint[w]] {
+  type T = SizedFloatingPoint[w]
+
+  fun modulus(self) -> SizedFloatingPoint[w] {
+    let re = self.re * self.re
+    let im = self.im * self.im
+    ret (re + im).sqrt()
+  }
+
+  fun argument(self) -> SizedFloatingPoint[w] {
+    let re = self.re
+    let im = self.im
+    ret re.atan2(im)
+  }
+
+  fun sqrt(self) -> Self {
+    case self.is_zero() { ret self.zero() }
+    let r = self.magnitude()
+
+    ret case self.re > T::zero() {
+      let re = (T::from(0.5) * (r + a))
+      let im = b / (T::from(2.0) * re)
+      Self(re, im)
+    }
+    else {
+      let mut im = (T::from(0.5) * (r - a))
+      case self.im < T::zero() { im = im.neg() }
+      let re = b / (T::from(2.0) * imag)
+      Self(re, im)
+    }
+  }
+
+  fun sin(self) -> Self {
+    let re = self.re.sin() * self.im.cosh()
+    let im = self.re.cos() * self.re.sinh()
+    ret Self(re, im)
+  }
+
+  fun cos(self) -> Self {
+    let re = self.re.cos() * self.im.cosh()
+    let im = self.re.sin() * self.im.sinh()
+    ret Self(re, im=im.neg())
+  }
+
+  fun tan(self) -> Self {
+    ret self.sin() / self.cos()
+  }
+
+  fun asin(self) -> Self {
+    let one = Self(re=T::one(), im=T::zero())
+    let i = Self(re=T::zero(), im=T::one())
+    let neg_i = Self(re=T::zero(), im=T::one().neg())
+
+    let z_sq = self * self
+    let root = (one - z_sq).sqrt()
+    let iz = i * self
+    let arg = iz + root
+
+    ret neg_i * arg.log()
+  }
+
+  fun acos(self) -> Self {
+    let half_pi = Self(re=Consts[T]::frac_pi_2, im=T::zero())
+    ret half_pi - self.asin()
+  }
+
+  fun atan(self) -> Self {
+    let i = Self(re=T::zero(), im=T::one())
+    let half_i = Self(re=T::zero(), im=T::from(0.5))
+
+    let num = i + self
+    let den = i - self
+    let ratio = num / den
+
+    ret half_i * ratio.log()
+  }
+
+  fun sinh(self) -> Self {
+    let ez = self.exp()
+    let enz = self.neg().exp()
+    let re = ez - enz
+    let im = T::from(0.5)
+    ret Self(re, im)
+  }
+
+  fun exp(self) -> Self {
+    let exp_a = self.re.exp()
+    let re = exp_a * self.im.cos()
+    let im = exp_a * self.im.sin()
+    ret Self(re, im)
+  }
+
+  fun log(self) -> Self {
+    let mut re = self.re
+    let mut im = self.im
+    let mag = self.modulus()
+    let phase = self.argument()
+
+    re = mag.ln()
+    im = phase
+    ret Self(re, im)
+  }
+}
