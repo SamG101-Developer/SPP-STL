@@ -1,0 +1,229 @@
+# Coverage for "std::complex": the arithmetic exactly, and the maths functions against known values, to a tolerance.
+
+use std::complex::Complex
+
+fun c(re: F64, im: F64) -> Complex[F64] {
+  ret Complex[F64](re, im)
+}
+
+fun expect_text(actual: Str, expected: &StrView, msg: &StrView) -> Void {
+  std::debug::assert(actual.starts_with(&expected) and actual.len() == expected.len(), msg)
+}
+
+fun near(a: Complex[F64], b: Complex[F64]) -> Bool {
+  let tol = 0.000000000001_f64
+  ret (a.re - b.re).abs() <= tol and (a.im - b.im).abs() <= tol
+}
+
+!test(group="std/complex")
+fun test_one_is_real() -> Void {
+  let one = Complex[F64]::one()
+  std::debug::assert(one == c(1.0_f64, 0.0_f64), "one is 1 + 0i")
+  std::debug::assert(one.is_one(), "and is_one says so")
+  std::debug::assert(c(1.0_f64, 1.0_f64).is_one().not, "1 + i is not one")
+}
+
+!test(group="std/complex")
+fun test_mul_and_div_are_inverse() -> Void {
+  # (1 + 2i)(3 + 4i) = 3 + 4i + 6i - 8 = -5 + 10i.
+  std::debug::assert(c(1.0_f64, 2.0_f64) * c(3.0_f64, 4.0_f64) == c(-5.0_f64, 10.0_f64), "(1 + 2i)(3 + 4i)")
+  std::debug::assert(c(-5.0_f64, 10.0_f64) / c(3.0_f64, 4.0_f64) == c(1.0_f64, 2.0_f64), "and back")
+  std::debug::assert(c(0.0_f64, 1.0_f64) * c(0.0_f64, 1.0_f64) == c(-1.0_f64, 0.0_f64), "i * i is -1")
+}
+
+!test(group="std/complex")
+fun test_conj_and_neg() -> Void {
+  std::debug::assert(c(1.0_f64, 2.0_f64).conj() == c(1.0_f64, -2.0_f64), "conj flips the imaginary sign")
+  std::debug::assert(c(1.0_f64, 2.0_f64).neg() == c(-1.0_f64, -2.0_f64), "neg flips both")
+}
+
+!test(group="std/complex")
+fun test_modulus_and_argument() -> Void {
+  std::debug::assert(c(3.0_f64, 4.0_f64).modulus() == 5.0_f64, "|3 + 4i| is 5")
+  let quarter = c(0.0_f64, 1.0_f64).argument()
+  std::debug::assert((quarter - 1.5707963267948966_f64).abs() <= 0.000000000001_f64, "arg i is pi/2")
+  std::debug::assert(c(1.0_f64, 0.0_f64).argument() == 0.0_f64, "arg 1 is 0")
+}
+
+!test(group="std/complex")
+fun test_sqrt_is_the_principal_root() -> Void {
+  std::debug::assert(near(c(-4.0_f64, 0.0_f64).sqrt(), c(0.0_f64, 2.0_f64)), "sqrt(-4) is 2i")
+  std::debug::assert(near(c(3.0_f64, 4.0_f64).sqrt(), c(2.0_f64, 1.0_f64)), "sqrt(3 + 4i) is 2 + i")
+  std::debug::assert(near(c(3.0_f64, -4.0_f64).sqrt(), c(2.0_f64, -1.0_f64)), "sqrt(3 - 4i) is 2 - i")
+  std::debug::assert(near(c(-3.0_f64, -4.0_f64).sqrt(), c(1.0_f64, -2.0_f64)), "sqrt(-3 - 4i) is 1 - 2i")
+  std::debug::assert(c(0.0_f64, 0.0_f64).sqrt().is_zero(), "sqrt(0) is 0")
+}
+
+!test(group="std/complex")
+fun test_exp_and_log_are_inverse() -> Void {
+  # e^(i pi/2) = i, and log(i) = i pi/2.
+  let half_pi = 1.5707963267948966_f64
+  std::debug::assert(near(c(0.0_f64, half_pi).exp(), c(0.0_f64, 1.0_f64)), "exp(i pi/2) is i")
+  std::debug::assert(near(c(0.0_f64, 1.0_f64).ln(), c(0.0_f64, half_pi)), "ln(i) is i pi/2")
+  let z = c(0.5_f64, -0.25_f64)
+  std::debug::assert(near(z.exp().ln(), z), "ln(exp(z)) is z")
+}
+
+!test(group="std/complex")
+fun test_trig_matches_the_identities() -> Void {
+  let z = c(0.5_f64, 0.25_f64)
+  # sin(a + bi) = sin a cosh b + i cos a sinh b.
+  let s = z.sin()
+  std::debug::assert(near(s, c(0.5_f64.sin() * 0.25_f64.cosh(), 0.5_f64.cos() * 0.25_f64.sinh())), "sin")
+  # sin² + cos² = 1.
+  let cz = z.cos()
+  std::debug::assert(near(s * s + cz * cz, Complex[F64]::one()), "sin^2 + cos^2 is 1")
+  std::debug::assert(near(z.tan(), s / cz), "tan is sin / cos")
+  std::debug::assert(near(z.sinh(), c(0.5_f64.sinh() * 0.25_f64.cos(), 0.5_f64.cosh() * 0.25_f64.sin())), "sinh")
+}
+
+!test(group="std/complex")
+fun test_inverse_trig_round_trips() -> Void {
+  let z = c(0.5_f64, 0.25_f64)
+  std::debug::assert(near(z.asin().sin(), z), "sin(asin(z)) is z")
+  std::debug::assert(near(z.acos().cos(), z), "cos(acos(z)) is z")
+  std::debug::assert(near(z.atan().tan(), z), "tan(atan(z)) is z")
+  # acos(z) + asin(z) = pi/2.
+  std::debug::assert(near(z.acos() + z.asin(), c(1.5707963267948966_f64, 0.0_f64)), "acos + asin is pi/2")
+}
+
+!test(group="std/complex")
+fun test_norm_sqr_is_exact() -> Void {
+  std::debug::assert(c(3.0_f64, 4.0_f64).norm_sqr() == 25.0_f64, "|3 + 4i|^2 is 25")
+  std::debug::assert(Complex[S32](re=3_s32, im=-4_s32).norm_sqr() == 25_s32, "integer parts too")
+}
+
+!test(group="std/complex")
+fun test_modulus_and_div_do_not_overflow() -> Void {
+  # Parts whose squares overflow F64: the naive modulus and division form them.
+  let k = std::intrinsics::float_max_val[F64]() / 8.0_f64
+  let m = c(3.0_f64 * k, 4.0_f64 * k).modulus()
+  std::debug::assert((m - 5.0_f64 * k).abs() <= 5.0_f64 * k * 0.000000000000001_f64, "|3k + 4ki| is 5k")
+  std::debug::assert(near(c(k, k) / c(k, k), c(1.0_f64, 0.0_f64)), "z / z is 1 for a large z")
+  std::debug::assert(near(c(k, 0.0_f64) / c(0.0_f64, k), c(0.0_f64, -1.0_f64)), "k / ki is -i")
+  # Both branches of Smith's algorithm: |re| >= |im| and |re| < |im|.
+  std::debug::assert(near(c(-5.0_f64, 10.0_f64) / c(4.0_f64, 3.0_f64), c(0.4_f64, 2.2_f64)), "re larger")
+}
+
+!test(group="std/complex")
+fun test_construction() -> Void {
+  std::debug::assert(Complex[F64]::new(1.0_f64, 2.0_f64) == c(1.0_f64, 2.0_f64), "new takes re then im")
+  std::debug::assert(Complex[F64]::i() == c(0.0_f64, 1.0_f64), "i is 0 + 1i")
+  std::debug::assert(Complex[F64]::i() * Complex[F64]::i() == c(-1.0_f64, 0.0_f64), "i squared is -1")
+  std::debug::assert(Complex[F64]::from(2.5_f64) == c(2.5_f64, 0.0_f64), "a real has no imaginary part")
+  std::debug::assert(c(2.0_f64, 0.0_f64).is_real() and c(2.0_f64, 0.0_f64).is_imaginary().not, "2 is real")
+  std::debug::assert(c(0.0_f64, 3.0_f64).is_imaginary() and c(0.0_f64, 3.0_f64).is_real().not, "3i is imaginary")
+}
+
+!test(group="std/complex")
+fun test_polar_round_trips() -> Void {
+  let half_pi = 1.5707963267948966_f64
+  std::debug::assert(near(Complex[F64]::from_polar(2.0_f64, half_pi), c(0.0_f64, 2.0_f64)), "2 at pi/2 is 2i")
+  let (r, theta) = c(3.0_f64, 4.0_f64).to_polar()
+  std::debug::assert(r == 5.0_f64, "the modulus")
+  std::debug::assert(near(Complex[F64]::from_polar(r, theta), c(3.0_f64, 4.0_f64)), "and back")
+}
+
+!test(group="std/complex")
+fun test_assign_operators() -> Void {
+  let mut z = c(1.0_f64, 2.0_f64)
+  z += c(1.0_f64, 1.0_f64)
+  std::debug::assert(z == c(2.0_f64, 3.0_f64), "+=")
+  z -= c(1.0_f64, 1.0_f64)
+  std::debug::assert(z == c(1.0_f64, 2.0_f64), "-=")
+  z *= c(3.0_f64, 4.0_f64)
+  std::debug::assert(z == c(-5.0_f64, 10.0_f64), "*= reads both old parts")
+  z /= c(3.0_f64, 4.0_f64)
+  std::debug::assert(near(z, c(1.0_f64, 2.0_f64)), "/=")
+}
+
+!test(group="std/complex")
+fun test_a_real_on_the_right() -> Void {
+  let z = c(1.0_f64, 2.0_f64)
+  std::debug::assert(z + 1.0_f64 == c(2.0_f64, 2.0_f64), "+ x moves only the real part")
+  std::debug::assert(z - 1.0_f64 == c(0.0_f64, 2.0_f64), "- x too")
+  std::debug::assert(z * 2.0_f64 == c(2.0_f64, 4.0_f64), "* x scales both")
+  std::debug::assert(z / 2.0_f64 == c(0.5_f64, 1.0_f64), "/ x scales both")
+
+  let mut w = c(1.0_f64, 2.0_f64)
+  w += 1.0_f64
+  w *= 2.0_f64
+  w -= 1.0_f64
+  w /= 2.0_f64
+  std::debug::assert(w == c(1.5_f64, 2.0_f64), "the assign forms")
+
+  let n = Complex[S32](re=3_s32, im=-4_s32)
+  std::debug::assert(n * 2_s32 == Complex[S32](re=6_s32, im=-8_s32), "integer parts too")
+}
+
+!test(group="std/complex")
+fun test_format_is_a_plus_bi() -> Void {
+  expect_text(std::format::format("{:.1}", c(1.0_f64, 2.0_f64)), "1.0 + 2.0i", "a + bi")
+  expect_text(std::format::format("{:.1}", c(1.0_f64, -2.0_f64)), "1.0 - 2.0i", "a - bi")
+  expect_text(std::format::format("{:.1}", c(-1.5_f64, -0.0_f64)), "-1.5 - 0.0i", "a negative zero's sign")
+}
+
+!test(group="std/complex")
+fun test_hyperbolics_match_the_identities() -> Void {
+  let z = c(0.5_f64, 0.25_f64)
+  std::debug::assert(near(z.cosh(), c(0.5_f64.cosh() * 0.25_f64.cos(), 0.5_f64.sinh() * 0.25_f64.sin())), "cosh")
+  # cosh^2 - sinh^2 = 1.
+  let ch = z.cosh()
+  let sh = z.sinh()
+  std::debug::assert(near(ch * ch - sh * sh, Complex[F64]::one()), "cosh^2 - sinh^2 is 1")
+  std::debug::assert(near(z.tanh(), sh / ch), "tanh is sinh / cosh")
+  std::debug::assert(near(z.asinh().sinh(), z), "sinh(asinh(z)) is z")
+  std::debug::assert(near(z.acosh().cosh(), z), "cosh(acosh(z)) is z")
+  std::debug::assert(near(z.atanh().tanh(), z), "tanh(atanh(z)) is z")
+}
+
+!test(group="std/complex")
+fun test_recip_and_powers() -> Void {
+  let z = c(1.0_f64, 2.0_f64)
+  std::debug::assert(near(z.recip() * z, Complex[F64]::one()), "z / z")
+  std::debug::assert(z.powi(0_s32) == Complex[F64]::one(), "z^0 is 1")
+  std::debug::assert(z.powi(1_s32) == z, "z^1 is z")
+  std::debug::assert(z.powi(2_s32) == c(-3.0_f64, 4.0_f64), "z^2, exactly")
+  std::debug::assert(z.powi(5_s32) == z * z * z * z * z, "z^5, exactly")
+  std::debug::assert(near(z.powi(-2_s32), c(-3.0_f64, 4.0_f64).recip()), "z^-2 is 1 / z^2")
+
+  # A large z to a negative power: z^2 overflows, but z^-2 (about 1.4e-309,
+  # subnormal) is in range.
+  let k = std::intrinsics::float_max_val[F64]().sqrt() * 2.0_f64
+  let p = c(k, 0.0_f64).powi(-2_s32)
+  std::debug::assert(p.re > 0.0_f64 and p.im == 0.0_f64, "no overflow on the way")
+
+  std::debug::assert(near(z.powf(2.0_f64), c(-3.0_f64, 4.0_f64)), "powf(2) is z^2")
+  std::debug::assert(near(c(-4.0_f64, 0.0_f64).powf(0.5_f64), c(0.0_f64, 2.0_f64)), "powf(0.5) is the principal root")
+  std::debug::assert(c(0.0_f64, 0.0_f64).powf(2.0_f64).is_zero(), "zero to a positive power")
+  std::debug::assert(near(z.powc(c(2.0_f64, 0.0_f64)), c(-3.0_f64, 4.0_f64)), "powc of a real is powf")
+  # i^i = e^(-pi/2), a real.
+  let i = Complex[F64]::i()
+  std::debug::assert(near(i.powc(i), c(0.20787957635076193_f64, 0.0_f64)), "i^i")
+}
+
+!test(group="std/complex")
+fun test_cbrt_is_the_principal_root() -> Void {
+  std::debug::assert(near(c(8.0_f64, 0.0_f64).cbrt(), c(2.0_f64, 0.0_f64)), "cbrt(8) is 2")
+  std::debug::assert(near(c(-8.0_f64, 0.0_f64).cbrt(), c(1.0_f64, 1.7320508075688772_f64)), "cbrt(-8) is 1 + sqrt(3) i")
+  let z = c(1.0_f64, 2.0_f64)
+  let r = z.cbrt()
+  std::debug::assert(near(r * r * r, z), "cubed back")
+}
+
+!test(group="std/complex")
+fun test_logarithms_in_other_bases() -> Void {
+  std::debug::assert(near(c(8.0_f64, 0.0_f64).log2(), c(3.0_f64, 0.0_f64)), "log2(8) is 3")
+  std::debug::assert(near(c(1000.0_f64, 0.0_f64).log10(), c(3.0_f64, 0.0_f64)), "log10(1000) is 3")
+  std::debug::assert(near(c(81.0_f64, 0.0_f64).log(3.0_f64), c(4.0_f64, 0.0_f64)), "log base 3 of 81 is 4")
+  let z = c(1.0_f64, 2.0_f64)
+  std::debug::assert(near(c(2.0_f64, 0.0_f64).powc(z.log2()), z), "2^log2(z) is z")
+}
+
+# Todo: "Complex[F64]::from" is E26: the "From[Complex[U]]" block never attaches, as its "T: From[U]" constraint names
+#  "U", which only the call binds. Enable once spp checks such a constraint at the call.
+# !test(group="std/complex")
+# fun test_from_converts_each_part() -> Void {
+#   let z = Complex[F64]::from(Complex[S32](re=3_s32, im=-2_s32))
+#   std::debug::assert(z == c(3.0_f64, -2.0_f64), "integer parts convert to F64")
+# }

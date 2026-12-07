@@ -5,6 +5,7 @@ use std::io::StreamErr
 use std::num::bases::Num
 use std::num::bases::One
 use std::num::bases::Zero
+use std::num::complex_field::ComplexField
 use std::num::sized_floating_point::SizedFloatingPoint
 use std::ops::add::Add
 use std::ops::add::AddAssign
@@ -22,6 +23,8 @@ cls Complex[T: Num] {
   !public re: T
   !public im: T
 }
+
+sup [T: Num] Complex[T] ext Num { }
 
 sup [T: Num and Copy] Complex[T] ext Copy { }
 
@@ -272,6 +275,53 @@ sup [cmp w: U32] Complex[SizedFloatingPoint[w]] ext Div {
   }
 }
 
+sup [cmp w: U32] Complex[SizedFloatingPoint[w]] ext ComplexField[SizedFloatingPoint[w]] {
+  fun conjugate(self) -> Self {
+    ret self.conj()
+  }
+
+  fun modulus(self) -> SizedFloatingPoint[w] {
+    # The distance from zero, `|z|`, through `hypot`, so it does not overflow
+    # for parts whose squares would.
+    ret self.re.hypot(self.im)
+  }
+
+  fun modulus_squared(self) -> SizedFloatingPoint[w] {
+    ret self.norm_sqr()
+  }
+
+  fun sqrt(self) -> Self {
+    # The principal root (non-negative real part). The larger of the two parts
+    # is found by a root of a sum, never a difference, so it does not cancel:
+    # the other part follows from `2 * re * im = b`.
+    case self.is_zero() { ret Self::zero() }
+    let a = self.re
+    let b = self.im
+    let two = SizedFloatingPoint[w]::one() + SizedFloatingPoint[w]::one()
+    let r = self.modulus()
+
+    ret case a > SizedFloatingPoint[w]::zero() {
+      let re = ((r + a) / two).sqrt()
+      let im = b / (two * re)
+      Self(re, im)
+    }
+    else {
+      let mut im = ((r - a) / two).sqrt()
+      case b < SizedFloatingPoint[w]::zero() { im = im.neg() }
+      let re = b / (two * im)
+      Self(re, im)
+    }
+  }
+
+  fun from_real(re: SizedFloatingPoint[w]) -> Self {
+    ret Self(re, im=SizedFloatingPoint[w]::zero())
+  }
+
+  fun real(self) -> SizedFloatingPoint[w] {
+    ret self.re
+  }
+}
+
 sup [cmp w: U32] Complex[SizedFloatingPoint[w]] ext DivAssign {
   fun div_assign(&mut self, that: Self) -> Void {
     # Through `div`, so it keeps Smith's algorithm.
@@ -316,41 +366,10 @@ sup [cmp w: U32] Complex[SizedFloatingPoint[w]] {
   }
 
   !public
-  fun modulus(self) -> SizedFloatingPoint[w] {
-    # The distance from zero, `|z|`, through `hypot`, so it does not overflow
-    # for parts whose squares would.
-    ret self.re.hypot(self.im)
-  }
-
-  !public
   fun argument(self) -> SizedFloatingPoint[w] {
     # The angle from the positive real axis, in (-pi, pi]: `atan2(y, x)` with
     # the imaginary part as y.
     ret self.im.atan2(self.re)
-  }
-
-  !public
-  fun sqrt(self) -> Self {
-    # The principal root (non-negative real part). The larger of the two parts
-    # is found by a root of a sum, never a difference, so it does not cancel:
-    # the other part follows from `2 * re * im = b`.
-    case self.is_zero() { ret Self::zero() }
-    let a = self.re
-    let b = self.im
-    let two = T::one() + T::one()
-    let r = self.modulus()
-
-    ret case a > T::zero() {
-      let re = ((r + a) / two).sqrt()
-      let im = b / (two * re)
-      Self(re, im)
-    }
-    else {
-      let mut im = ((r - a) / two).sqrt()
-      case b < T::zero() { im = im.neg() }
-      let re = b / (two * im)
-      Self(re, im)
-    }
   }
 
   !public
