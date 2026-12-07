@@ -264,3 +264,19 @@ fun test_cloning_a_nested_array_clones_each_row() -> Void {
   let b = a.clone()
   std::debug::assert(b[0_uz][0_uz].len() == 2_uz and b[1_uz][0_uz].len() == 1_uz, "rows of heap-owning elements")
 }
+
+!test(group="std/array")
+fun test_from_fn_builds_each_element_from_its_index() -> Void {
+  let squares = Arr[U64, 5_uz]::from_fn(|i: USize| U64::from(i * i))
+  std::debug::assert(squares == [0_u64, 1_u64, 4_u64, 9_u64, 16_u64], "i * i")
+  let words = Arr[Str, 3_uz]::from_fn(|i: USize| Str::from(i))
+  std::debug::assert(words[2_uz]@ == "2", "owned elements")
+}
+
+!test(group="std/array")
+fun test_from_fn_builds_elements_that_cannot_be_zero() -> Void {
+  # "Arr[Single[S32], 3]()" is E139 (a zeroed "Single" is a null pointer);
+  # "from_fn" makes each one.
+  let boxes = Arr[Single[S32], 3_uz]::from_fn(|i: USize| Single[S32]::new(S32::from(i) * 10_s32))
+  std::debug::assert(boxes[1_uz].fwd_ref()@ == 10_s32 and boxes[2_uz].fwd_ref()@ == 20_s32, "each built from its index")
+}

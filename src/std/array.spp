@@ -184,6 +184,32 @@ sup [T: Format, cmp n: USize] Arr[T, n] ext Format {
 }
 
 sup [T, cmp n: USize] Arr[T, n] {
+  !package
+  !intrinsic(name="std.array.Arr.new")
+  !versioned(base="1.0.0", new="1.0.0")
+  fun uninit() -> Self {
+    # An array whose elements are not initialised, as `new` but for any `T`: for
+    # `from_fn` (and std code like it) to write every slot of with `NonNull.write`
+    # before anything reads, or drops, one. Never dropped as it is.
+  }
+
+  !public
+  !versioned(base="1.0.0", new="1.0.0")
+  fun from_fn[F: FunMut[(USize,), T]](mut f: F) -> Self {
+    # An array whose element `i` is `f(i)`, called in order. Works for any `T`,
+    # where `Arr[T, n]()` needs one whose zero is a valid value (not one holding
+    # a `NonNull`, such as an `Rc` or a `Single`: E139).
+    # @let f: Makes each element from its index.
+    # @ret: The array.
+    let mut out = Self::uninit()
+    loop i in Range::between(0_uz, n) {
+      NonNull[T]::from_mut(out[mut i]).write(f(i))
+    }
+    ret out
+  }
+}
+
+sup [T, cmp n: USize] Arr[T, n] {
   !public
   fun pop_front(self) -> (T, Arr[T, n - 1_uz]) {
     let ArrParts(head, tail) = std::mem::ops::transmute[B=ArrParts[T, 1_uz, n - 1_uz]](self)
