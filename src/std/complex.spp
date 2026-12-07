@@ -394,8 +394,8 @@ sup [cmp w: U32] Complex[SizedFloatingPoint[w]] {
 
   !public
   fun asin(self) -> Self {
-    let one = Self(re=T::one(), im=T::zero())
-    let i = Self(re=T::zero(), im=T::one())
+    let one = Self::one()
+    let i = Self::i()
     let neg_i = Self(re=T::zero(), im=T::one().neg())
 
     let z_sq = self * self
@@ -408,10 +408,8 @@ sup [cmp w: U32] Complex[SizedFloatingPoint[w]] {
 
   !public
   fun acos(self) -> Self {
-    # pi/2 - asin(z), written as a logarithm so no constant is needed (`Consts`
-    # has no form for a generic width).
-    let one = Self(re=T::one(), im=T::zero())
-    let i = Self(re=T::zero(), im=T::one())
+    let one = Self::one()
+    let i = Self::i()
     let neg_i = Self(re=T::zero(), im=T::one().neg())
 
     let root = (one - self * self).sqrt()
@@ -420,7 +418,7 @@ sup [cmp w: U32] Complex[SizedFloatingPoint[w]] {
 
   !public
   fun atan(self) -> Self {
-    let i = Self(re=T::zero(), im=T::one())
+    let i = Self::i()
     let half_i = Self(re=T::zero(), im=T::one() / (T::one() + T::one()))
 
     let num = i + self
