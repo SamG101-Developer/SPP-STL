@@ -19,16 +19,16 @@ use std::ops::sub::Sub
 use std::ops::sub::SubAssign
 
 !public
-cls Complex[T: Num] {
+cls Complex[T] {
   !public re: T
   !public im: T
 }
 
 sup [T: Num] Complex[T] ext Num { }
 
-sup [T: Num and Copy] Complex[T] ext Copy { }
+sup [T: Copy] Complex[T] ext Copy { }
 
-sup [T: Num] Complex[T] {
+sup [T] Complex[T] {
   !public
   fun new(re: T, im: T) -> Self {
     # The complex number `re + im i`.
@@ -39,7 +39,7 @@ sup [T: Num] Complex[T] {
   }
 }
 
-sup [T: Num and Zero and One] Complex[T] {
+sup [T: Zero and One] Complex[T] {
   !public
   fun i() -> Self {
     # The imaginary unit, `0 + 1i`.
@@ -47,7 +47,7 @@ sup [T: Num and Zero and One] Complex[T] {
   }
 }
 
-sup [T: Num and Zero and Eq] Complex[T] {
+sup [T: Zero and Eq] Complex[T] {
   !public
   fun is_real(&self) -> Bool {
     # Whether the imaginary part is zero.
@@ -61,14 +61,14 @@ sup [T: Num and Zero and Eq] Complex[T] {
   }
 }
 
-sup [T: Num and Zero] Complex[T] ext From[T] {
+sup [T: Zero] Complex[T] ext From[T] {
   fun from(that: T) -> Self {
     # A real number, with no imaginary part.
     ret Self(re=that, im=T::zero())
   }
 }
 
-sup [T: Num and Clone] Complex[T] ext Clone {
+sup [T: Clone] Complex[T] ext Clone {
   fun clone(&self) -> Self {
     let re = self.re.clone()
     let im = self.im.clone()
@@ -76,7 +76,7 @@ sup [T: Num and Clone] Complex[T] ext Clone {
   }
 }
 
-sup [T: Num and From[U], U: Num] Complex[T] ext From[Complex[U]] {
+sup [T: From[U], U] Complex[T] ext From[Complex[U]] {
   fun from(that: Complex[U]) -> Self {
     let re = T::from(that.re)
     let im = T::from(that.im)
@@ -84,7 +84,7 @@ sup [T: Num and From[U], U: Num] Complex[T] ext From[Complex[U]] {
   }
 }
 
-sup [T: Num and Zero and Eq] Complex[T] ext Zero {
+sup [T: Zero and Eq] Complex[T] ext Zero {
   fun zero() -> Self {
     let re = T::zero()
     let im = T::zero()
@@ -96,7 +96,7 @@ sup [T: Num and Zero and Eq] Complex[T] ext Zero {
   }
 }
 
-sup [T: Num and One and Zero and Eq] Complex[T] ext One {
+sup [T: One and Zero and Eq] Complex[T] ext One {
   fun one() -> Self {
     let re = T::one()
     let im = T::zero()
@@ -108,7 +108,7 @@ sup [T: Num and One and Zero and Eq] Complex[T] ext One {
   }
 }
 
-sup [T: Num and Add] Complex[T] ext Add {
+sup [T: Add] Complex[T] ext Add {
   fun add(self, that: Self) -> Self {
     let re = self.re + that.re
     let im = self.im + that.im
@@ -116,7 +116,7 @@ sup [T: Num and Add] Complex[T] ext Add {
   }
 }
 
-sup [T: Num and Sub] Complex[T] ext Sub {
+sup [T: Sub] Complex[T] ext Sub {
   fun sub(self, that: Self) -> Self {
     let re = self.re - that.re
     let im = self.im - that.im
@@ -124,15 +124,16 @@ sup [T: Num and Sub] Complex[T] ext Sub {
   }
 }
 
-sup [T: Num and Mul and Add and Sub] Complex[T] ext Mul {
+sup [T: Clone and Mul and Add and Sub] Complex[T] ext Mul {
   fun mul(self, that: Self) -> Self {
-    let re = (self.re * that.re) - (self.im * that.im)
+    # Each part is read twice, so the first reads are clones.
+    let re = (self.re.clone() * that.re.clone()) - (self.im.clone() * that.im.clone())
     let im = (self.re * that.im) + (self.im * that.re)
     ret Self(re, im)
   }
 }
 
-sup [T: Num and Neg] Complex[T] ext Neg {
+sup [T: Neg] Complex[T] ext Neg {
   fun neg(self) -> Self {
     let re = self.re.neg()
     let im = self.im.neg()
@@ -140,26 +141,26 @@ sup [T: Num and Neg] Complex[T] ext Neg {
   }
 }
 
-sup [T: Num and AddAssign] Complex[T] ext AddAssign {
+sup [T: AddAssign] Complex[T] ext AddAssign {
   fun add_assign(&mut self, that: Self) -> Void {
     self.re += that.re
     self.im += that.im
   }
 }
 
-sup [T: Num and SubAssign] Complex[T] ext SubAssign {
+sup [T: SubAssign] Complex[T] ext SubAssign {
   fun sub_assign(&mut self, that: Self) -> Void {
     self.re -= that.re
     self.im -= that.im
   }
 }
 
-sup [T: Num and Copy and Mul and Add and Sub] Complex[T] ext MulAssign {
+sup [T: Clone and Mul and Add and Sub] Complex[T] ext MulAssign {
   fun mul_assign(&mut self, that: Self) -> Void {
     # Both new parts read both old ones, so neither is written until both are
     # computed.
-    let re = (self.re * that.re) - (self.im * that.im)
-    let im = (self.re * that.im) + (self.im * that.re)
+    let re = (self.re.clone() * that.re.clone()) - (self.im.clone() * that.im.clone())
+    let im = (self.re.clone() * that.im) + (self.im.clone() * that.re)
     self.re = re
     self.im = im
   }
@@ -168,63 +169,63 @@ sup [T: Num and Copy and Mul and Add and Sub] Complex[T] ext MulAssign {
 # A real number on the right: `z + x` is `(re + x) + im i`, and `z * x` scales
 # both parts. Saves widening `x` to `x + 0i` first.
 
-sup [T: Num and Add] Complex[T] ext Add[T] {
+sup [T: Add] Complex[T] ext Add[T] {
   fun add(self, that: T) -> Self {
     ret Self(re=self.re + that, im=self.im)
   }
 }
 
-sup [T: Num and Sub] Complex[T] ext Sub[T] {
+sup [T: Sub] Complex[T] ext Sub[T] {
   fun sub(self, that: T) -> Self {
     ret Self(re=self.re - that, im=self.im)
   }
 }
 
-sup [T: Num and Copy and Mul] Complex[T] ext Mul[T] {
+sup [T: Clone and Mul] Complex[T] ext Mul[T] {
   fun mul(self, that: T) -> Self {
-    ret Self(re=self.re * that, im=self.im * that)
+    ret Self(re=self.re * that.clone(), im=self.im * that)
   }
 }
 
-sup [T: Num and Copy and Div] Complex[T] ext Div[T] {
+sup [T: Clone and Div] Complex[T] ext Div[T] {
   fun div(self, that: T) -> Self {
-    ret Self(re=self.re / that, im=self.im / that)
+    ret Self(re=self.re / that.clone(), im=self.im / that)
   }
 }
 
-sup [T: Num and AddAssign] Complex[T] ext AddAssign[T] {
+sup [T: AddAssign] Complex[T] ext AddAssign[T] {
   fun add_assign(&mut self, that: T) -> Void {
     self.re += that
   }
 }
 
-sup [T: Num and SubAssign] Complex[T] ext SubAssign[T] {
+sup [T: SubAssign] Complex[T] ext SubAssign[T] {
   fun sub_assign(&mut self, that: T) -> Void {
     self.re -= that
   }
 }
 
-sup [T: Num and Copy and MulAssign] Complex[T] ext MulAssign[T] {
+sup [T: Clone and MulAssign] Complex[T] ext MulAssign[T] {
   fun mul_assign(&mut self, that: T) -> Void {
-    self.re *= that
+    self.re *= that.clone()
     self.im *= that
   }
 }
 
-sup [T: Num and Copy and DivAssign] Complex[T] ext DivAssign[T] {
+sup [T: Clone and DivAssign] Complex[T] ext DivAssign[T] {
   fun div_assign(&mut self, that: T) -> Void {
-    self.re /= that
+    self.re /= that.clone()
     self.im /= that
   }
 }
 
-sup [T: Num and Eq] Complex[T] ext Eq {
+sup [T: Eq] Complex[T] ext Eq {
   fun eq(&self, that: &Self) -> Bool {
     ret self.re == that.re and self.im == that.im
   }
 }
 
-sup [T: Num and Neg] Complex[T] {
+sup [T: Neg] Complex[T] {
   !public
   fun conj(self) -> Self {
     let re = self.re
@@ -233,20 +234,20 @@ sup [T: Num and Neg] Complex[T] {
   }
 }
 
-sup [T: Num and Mul and Add] Complex[T] {
+sup [T: Clone and Mul and Add] Complex[T] {
   !public
   fun norm_sqr(self) -> T {
     # The squared modulus, `re^2 + im^2`: no square root, so exact for integer
     # parts, and enough to compare sizes or sum a norm. It overflows where the
     # parts' squares do; `modulus` does not.
-    ret self.re * self.re + self.im * self.im
+    ret self.re.clone() * self.re + self.im.clone() * self.im
   }
 }
 
-sup [T: Num and Mul] Complex[T] {
+sup [T: Clone and Mul] Complex[T] {
   !public
   fun scale(self, k: T) -> Self {
-    let re = self.re * k
+    let re = self.re * k.clone()
     let im = self.im * k
     ret Self(re, im)
   }

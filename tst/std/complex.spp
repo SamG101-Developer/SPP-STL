@@ -227,3 +227,53 @@ fun test_logarithms_in_other_bases() -> Void {
 #   let z = Complex[F64]::from(Complex[S32](re=3_s32, im=-2_s32))
 #   std::debug::assert(z == c(3.0_f64, -2.0_f64), "integer parts convert to F64")
 # }
+
+# ---- Big-number parts -----------------------------------------------------------------------------------------------
+
+fun bi(text: &StrView) -> std::bignum::bigint::BigInt {
+  ret std::bignum::bigint::BigInt::try_from(text).unwrap()
+}
+
+fun bd(text: &StrView) -> std::bignum::bigdec::BigDec {
+  ret std::bignum::bigdec::BigDec::try_from(text).unwrap()
+}
+
+fun cbi(re: &StrView, im: &StrView) -> Complex[std::bignum::bigint::BigInt] {
+  ret Complex[std::bignum::bigint::BigInt](re=bi(re), im=bi(im))
+}
+
+!test(group="std/complex")
+fun test_big_integer_parts() -> Void {
+  # (a + bi)(b - ai) = 2ab + (b^2 - a^2) i, past any machine word.
+  let z = cbi("12345678901234567890", "98765432109876543210")
+  let w = cbi("98765432109876543210", "-12345678901234567890")
+  std::debug::assert(z.clone() * w == cbi("2438652622740435904474927602222527053800", "9602194792318244158175582987903978052000"), "a product")
+  std::debug::assert(z.clone().norm_sqr() == bi("9907026367383020893179393387654016156200"), "norm_sqr, exact")
+  std::debug::assert(z.clone().conj() == cbi("12345678901234567890", "-98765432109876543210"), "conj")
+  std::debug::assert(z.clone() + z.clone().neg() == Complex[std::bignum::bigint::BigInt]::zero(), "z + -z is zero")
+  let i = Complex[std::bignum::bigint::BigInt]::i()
+  std::debug::assert(i.clone() * i == Complex[std::bignum::bigint::BigInt]::one().neg(), "i * i is -1")
+}
+
+!test(group="std/complex")
+fun test_big_integer_parts_assign_and_scalar() -> Void {
+  let mut z = cbi("3", "-4")
+  z += cbi("1", "1")
+  z *= cbi("0", "1")
+  std::debug::assert(z == cbi("3", "4"), "(4 - 3i) i is 3 + 4i")
+  z *= bi("100000000000000000000")
+  std::debug::assert(z == cbi("300000000000000000000", "400000000000000000000"), "*= a big scalar")
+  std::debug::assert(z.clone() / bi("100") == cbi("3000000000000000000", "4000000000000000000"), "/ a big scalar")
+  std::debug::assert(z.is_real().not and cbi("5", "0").is_real(), "is_real")
+}
+
+!test(group="std/complex")
+fun test_big_decimal_parts() -> Void {
+  # Exact decimal parts: (0.1 + 0.2i)(0.3 - 0.4i) = 0.11 + 0.02i.
+  let z = Complex[std::bignum::bigdec::BigDec](re=bd("0.1"), im=bd("0.2"))
+  let w = Complex[std::bignum::bigdec::BigDec](re=bd("0.3"), im=bd("-0.4"))
+  let p = z.clone() * w
+  std::debug::assert(p.re == bd("0.11") and p.im == bd("0.02"), "an exact decimal product")
+  let q = z / bd("3")
+  std::debug::assert(q.re == bd("1") / bd("30") and q.im == bd("0.2") / bd("3"), "/ a BigDec, to its precision")
+}
