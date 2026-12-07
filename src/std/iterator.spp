@@ -103,6 +103,25 @@ sup [T] Iterator[T] {
 
   !public
   !versioned(base="1.0.0", new="1.0.0")
+  cor enumerate(self) -> Iterator[(USize, T)] {
+    # The `enumerate` method is a coroutine that pairs each item with its
+    # position, counting from zero, so that enumerating `[a, b, c]` yields
+    # `(0, a), (1, b), (2, c)`: a loop's index without a counter of its own
+    # (`loop (i, item) in xs.iter_mov().enumerate()`). As with `zip`, a tuple
+    # cannot hold a borrow, so the items must be owned: enumerate `iter_mov()`
+    # (or a `map` producing values), not `iter_ref()` or `iter_mut()`.
+    # @ret: A new iterator of type `Iterator[(USize, T)]` yielding each item
+    #   with its index.
+
+    let mut index = 0_uz
+    loop item in self {
+      gen (index, item)
+      index += 1_uz
+    }
+  }
+
+  !public
+  !versioned(base="1.0.0", new="1.0.0")
   cor zip[U, G: Gen[U]](self, mut other: G) -> Iterator[(T, U)] {
     # The `zip` method is a coroutine that walks this iterator and `other` in
     # lockstep, yielding a tuple of one item from each, so that zipping `[1, 2,

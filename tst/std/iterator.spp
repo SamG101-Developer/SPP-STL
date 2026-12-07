@@ -131,6 +131,26 @@ fun test_min_is_the_smallest_or_none() -> Void {
 }
 
 !test(group="std/iterator")
+fun test_enumerate_counts_from_zero() -> Void {
+  let pairs = Vec::from(&[10, 20, 30]).iter_mov().enumerate().collect[Vec[(USize, S32)]]()
+  std::debug::assert(pairs.len() == 3_uz, "one pair per item")
+  std::debug::assert(pairs.index_ref(0_uz).0 == 0_uz and pairs.index_ref(0_uz).1 == 10, "(0, 10)")
+  std::debug::assert(pairs.index_ref(2_uz).0 == 2_uz and pairs.index_ref(2_uz).1 == 30, "(2, 30)")
+  std::debug::assert(Vec[S32]::new().iter_mov().enumerate().count() == 0_uz, "nothing to enumerate")
+}
+
+!test(group="std/iterator")
+fun test_enumerate_in_a_loop_moves_owned_items() -> Void {
+  # Owned elements, destructured in the loop: the index replaces a counter.
+  let words = Vec::from(&[Str::from("a"), Str::from("bc"), Str::from("def")])
+  let mut total = 0_uz
+  loop (i, word) in words.iter_mov().enumerate() {
+    total += i * word.len()
+  }
+  std::debug::assert(total == 0_uz * 1_uz + 1_uz * 2_uz + 2_uz * 3_uz, "each item with its index")
+}
+
+!test(group="std/iterator")
 fun test_zip_pairs_items_in_lockstep() -> Void {
   let x_vals = Vec::from(&[1, 2, 3])
   let y_vals = Vec::from(&[4, 5, 6])
