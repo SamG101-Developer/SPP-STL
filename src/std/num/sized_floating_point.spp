@@ -9,6 +9,7 @@ use std::limits::Limits
 use std::num::bases::FloatingPoint
 use std::num::bases::One
 use std::num::bases::Zero
+use std::num::complex_field::ComplexField
 use std::num::sized_integer_signed::SizedIntegerSigned
 use std::num::sized_integer_unsigned::SizedIntegerUnsigned
 use std::ops::add::Add
@@ -625,12 +626,6 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   !public !inline
   fun exp10_ieee(self) -> Self {
     ret intrinsics::float_exp10_ieee(self)
-  }
-
-  !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
-  fun sqrt(self) -> Self {
-    ret intrinsics::float_sqrt(self)
   }
 
   !public !inline
@@ -1296,6 +1291,49 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
     # @ret: The reconstructed floating point value.
 
     ret intrinsics::bit_cast[Self](SizedIntegerUnsigned[w]::from_ne_bytes(bytes))
+  }
+}
+
+sup [cmp w: U32] SizedFloatingPoint[w] ext ComplexField[SizedFloatingPoint[w]] {
+  # A real float is a field of its own: its conjugate is itself and its
+  # magnitude its absolute value.
+
+  !inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun conjugate(self) -> Self {
+    ret self
+  }
+
+  !inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun modulus(self) -> Self {
+    ret self.abs()
+  }
+
+  !inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun modulus_squared(self) -> Self {
+    ret self * self
+  }
+
+  !inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun sqrt(self) -> Self {
+    # The square root; stops on a negative value (a NaN), as the other
+    # arithmetic does (`sqrt_ieee` gives the NaN).
+    ret intrinsics::float_sqrt(self)
+  }
+
+  !inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun from_real(re: Self) -> Self {
+    ret re
+  }
+
+  !inline
+  !versioned(base="1.0.0", new="1.0.0")
+  fun real(self) -> Self {
+    ret self
   }
 }
 
