@@ -1,0 +1,98 @@
+# Coverage for "std::serial::poly": an owned "dyn" value of a base that lists its types is saved as its real type's
+# name and bytes, and loaded back as that type, at the top level or held in an archive. "Shape" is abstract: only the
+# listed types are ever values.
+
+cls Shape { }
+
+sup Shape {
+  !public !abstract_method
+  fun area(&self) -> U64 { }
+}
+
+sup Shape ext std::serial::poly::Polymorphic[Shape] {
+  fun poly_types() -> Vec[std::serial::poly::PolyEntry[Shape]] {
+    let mut types = Vec[std::serial::poly::PolyEntry[Shape]]::new()
+    types.append(std::serial::poly::PolyEntry[Shape]::entry[Square](Str::from("square")))
+    types.append(std::serial::poly::PolyEntry[Shape]::entry[Circle](Str::from("circle")))
+    ret types
+  }
+}
+
+cls Square { !public side: U64 }
+
+sup Square ext Shape {
+  fun area(&self) -> U64 { ret self.side * self.side }
+}
+
+sup Square ext std::serial::archive::Serializer {
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let mut out = Vec[U8]::new()
+    std::serial::detail::write_integer(&mut out, obj.side)
+    ret out
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, std::serial::archive::SerialErr] {
+    ret Pass(val=Square(side=std::serial::detail::read_unsigned[64_u32](bytes)?))
+  }
+}
+
+cls Circle { !public r: U64 }
+
+sup Circle ext Shape {
+  fun area(&self) -> U64 { ret 3_u64 * self.r * self.r }
+}
+
+sup Circle ext std::serial::archive::Serializer {
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let mut out = Vec[U8]::new()
+    std::serial::detail::write_integer(&mut out, obj.r)
+    ret out
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, std::serial::archive::SerialErr] {
+    ret Pass(val=Circle(r=std::serial::detail::read_unsigned[64_u32](bytes)?))
+  }
+}
+
+!test(group="std/serial")
+fun test_a_dyn_value_round_trips_as_its_real_type() -> Void {
+  let mut c: Single[dyn Shape] = Single::new(Circle(r=2_u64))
+  let bytes = Single[dyn Shape]::save(&mut c)
+  let back = Single[dyn Shape]::load(&bytes).unwrap()
+  std::debug::assert(back.area() == 12_u64, "a Circle comes back as a Circle")
+}
+
+!test(group="std/serial")
+fun test_dyn_values_held_in_an_archive() -> Void {
+  let mut ar = std::serial::archive::Archive()
+  let mut s: Single[dyn Shape] = Single::new(Square(side=3_u64))
+  let mut c: Single[dyn Shape] = Single::new(Circle(r=1_u64))
+  ar.write(&mut s).unwrap()
+  ar.write(&mut c).unwrap()
+  let bytes = ar.take_output()
+
+  let mut back = std::serial::archive::Archive::new_for_loading(&bytes)
+  let mut s_back: Single[dyn Shape] = Single::new(Square(side=0_u64))
+  let mut c_back: Single[dyn Shape] = Single::new(Square(side=0_u64))
+  back.read(&mut s_back).unwrap()
+  back.read(&mut c_back).unwrap()
+  std::debug::assert(s_back.area() == 9_u64, "the Square")
+  std::debug::assert(c_back.area() == 3_u64, "the Circle, read where a Square was")
+}
+
+!test(group="std/serial")
+fun test_a_name_not_listed_fails() -> Void {
+  let mut bytes = Vec[U8]::new()
+  std::serial::detail::write_length(&mut bytes, 8_uz)
+  bytes.append_from_view(Str::from("triangle").view_ref())
+  std::serial::detail::write_integer(&mut bytes, 1_u64)
+  std::debug::assert(Single[dyn Shape]::load(&bytes).is_fail(), "no Shape is listed as a triangle")
+}
+
+!test(group="std/serial")
+fun test_truncated_bytes_fail() -> Void {
+  let mut c: Single[dyn Shape] = Single::new(Circle(r=2_u64))
+  let mut bytes = Single[dyn Shape]::save(&mut c)
+  bytes.truncate(10_uz)
+  std::debug::assert(Single[dyn Shape]::load(&bytes).is_fail(), "the name runs past the bytes")
+}

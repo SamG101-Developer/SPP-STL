@@ -4,12 +4,38 @@ use std::serial::archive::SerialErr
 use std::serial::archive::Serializer
 use std::string_view::Utf8Err
 
+# Serializing an owned `dyn` value (SerEx's polymorphic `unique_ptr`). A base
+# lists the types that may be behind one of its `dyn` values
+# (`Polymorphic[W]::poly_types`), and `Single[dyn W]` is a `Serializer` through
+# that list: on the wire, the real type's listed name (length-prefixed), then
+# that type's own bytes. SerEx finds the type in a process-wide registry; S++
+# has no run-time globals, so the list is code, read at each save and load.
+
+!public
+!versioned(base="1.0.0", new="1.0.0")
+cls Polymorphic[W] { }
+
+sup [W] Polymorphic[W] {
+  # A base whose `dyn` values can be serialized: `sup Shape ext
+  # Polymorphic[Shape]`. `Single[dyn Shape]` is then a `Serializer` like any
+  # other type, at the top level or held in another.
+
+  !public
+  !abstract_method
+  !versioned(base="1.0.0", new="1.0.0")
+  fun poly_types() -> Vec[PolyEntry[W]] {
+    # The types that may be behind a `dyn W`, each by `PolyEntry[W]::entry[T]`.
+    # A value of a type not listed cannot be saved; a name not listed cannot be
+    # loaded.
+    # @ret: The entries.
+  }
+}
+
 !public
 !versioned(base="1.0.0", new="1.0.0")
 cls PolyEntry[W] {
-  # One type that may be behind a `dyn W`, as its base lists it (`Polymorphic`):
-  # the name written ahead of its bytes, and what to do with a value of it, each
-  # made for that type where the entry is (`PolyEntry[W]::entry[T]`).
+  # One type in a base's list: the name written ahead of its bytes, and how to
+  # recognise, save and load a value of it behind a `dyn W`.
   !package name: Str
   !package matches: FunRef[(&dyn W,), Bool]
   !package saver: FunRef[(&mut dyn W,), Vec[U8]]
@@ -24,87 +50,41 @@ sup [W] PolyEntry[W] {
     # `T` is saved as one, and `name`'s bytes are loaded as one.
     # @let name: The name written ahead of a `T`'s bytes; unique among a base's.
     # @ret: The entry.
-    let matches = |obj: &dyn W| poly_is[T, W](obj)
-    let saver = |obj: &mut dyn W| poly_save[T, W](obj)
-    let loader = |bytes: &View[U8]| poly_load[T, W](bytes)
+    let matches = |obj: &dyn W| std::dynamic::is_exactly[T](obj)
+    let saver = |obj: &mut dyn W| T::save(std::dynamic::narrow_mut[T](obj))
+    let loader = |bytes: &View[U8]| T::load(bytes).map[Single[dyn W]](|value: T| Single::new(value))
     ret Self(name=name, matches=matches, saver=saver, loader=loader)
-  }
-}
-
-!public
-!versioned(base="1.0.0", new="1.0.0")
-cls Polymorphic[W] { }
-
-sup [W] Polymorphic[W] {
-  # A base whose `dyn` values can be serialized: `sup Shape ext
-  # Polymorphic[Shape]`. It lists the types that may be behind one, and
-  # `Single[dyn Shape]` is then a `Serializer` like any other type, at the top
-  # level or held in another. There is no state to make or pass around: the list
-  # is code, read where a value is saved or loaded.
-
-  !public
-  !abstract_method
-  !versioned(base="1.0.0", new="1.0.0")
-  fun poly_types() -> Vec[PolyEntry[W]] {
-    # The types that may be behind a `dyn W`, each by `PolyEntry[W]::entry[T]`.
-    # A value of a type not listed cannot be saved; a name not listed cannot be
-    # loaded.
-    # @ret: The entries.
   }
 }
 
 sup [W: Polymorphic[W]] Single[dyn W] ext Serializer {
   fun save(obj: &mut Self) -> Vec[U8] {
-    # The name its real type is listed under, length-prefixed, then that type's
-    # own bytes. A type its base does not list is a mistake in the program, as
-    # a value of it should never have been put behind the `dyn` to be saved.
-    ret save_poly[W](obj).unwrap()
+    # A type its base does not list is a mistake in the program (a value of it
+    # should never have been put behind the `dyn` to be saved), and aborts, as
+    # `save` cannot fail.
+    loop entry in W::poly_types().iter_ref() {
+      case entry is &PolyEntry(name, matches, saver, ..) and matches(&obj) {
+        let mut out = Vec[U8]::new()
+        std::serial::detail::write_length(&mut out, name.len())
+        out.append_from_view(name.view_ref())
+        out.append_from_view(&saver(&mut obj))
+        ret out
+      }
+    }
+    std::abort::abort("std::serial::poly: saving a type its base's poly_types does not list")
   }
 
   fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
-    # The value the name says, loaded from the bytes after it.
-    ret load_poly[W](bytes)
-  }
-}
-
-fun poly_is[T: W, W](obj: &dyn W) -> Bool {
-  ret std::dynamic::is_exactly[T](obj)
-}
-
-fun poly_save[T: W and Serializer, W](obj: &mut dyn W) -> Vec[U8] {
-  ret T::save(std::dynamic::narrow_mut[T](obj))
-}
-
-fun poly_load[T: W and Serializer, W](bytes: &View[U8]) -> Res[Single[dyn W], SerialErr] {
-  let value = T::load(bytes)?
-  let owned: Single[dyn W] = Single::new(value)
-  ret Pass(val=owned)
-}
-
-fun save_poly[W: Polymorphic[W]](obj: &mut dyn W) -> Res[Vec[U8], SerialErr] {
-  loop entry in W::poly_types().iter_ref() {
-    case entry is &PolyEntry(name, matches, saver, ..) and matches(&obj) {
-      let payload = saver(&mut obj)
-      let mut out = Vec[U8]::new()
-      std::serial::detail::write_length(&mut out, name.len())
-      out.append_from_view(name.view_ref())
-      out.append_from_view(&payload)
-      ret Pass(val=out)
+    let prefix = size_of[U64]()
+    case bytes.len() < prefix { ret Fail(err=SerialErr) }
+    let name_len = std::serial::detail::read_length(bytes[0_uz to prefix])?
+    case bytes.len() - prefix < name_len { ret Fail(err=SerialErr) }
+    let wanted = Str::from_utf8(bytes[prefix to prefix + name_len]).map_err[SerialErr](|e: Utf8Err| SerialErr)?
+    loop entry in W::poly_types().iter_ref() {
+      case entry is &PolyEntry(name, loader, ..) and name == wanted {
+        ret loader(bytes[prefix + name_len to bytes.len()])
+      }
     }
+    ret Fail(err=SerialErr)
   }
-  ret Fail(err=SerialErr)
-}
-
-fun load_poly[W: Polymorphic[W]](bytes: &View[U8]) -> Res[Single[dyn W], SerialErr] {
-  let prefix = size_of[U64]()
-  case bytes.len() < prefix { ret Fail(err=SerialErr) }
-  let name_len = std::serial::detail::read_length(bytes[0_uz to prefix])?
-  case bytes.len() - prefix < name_len { ret Fail(err=SerialErr) }
-  let wanted = Str::from_utf8(bytes[prefix to prefix + name_len]).map_err[SerialErr](|e: Utf8Err| SerialErr)?
-  loop entry in W::poly_types().iter_ref() {
-    case entry is &PolyEntry(name, loader, ..) and name == wanted {
-      ret loader(bytes[prefix + name_len to bytes.len()])
-    }
-  }
-  ret Fail(err=SerialErr)
 }
