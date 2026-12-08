@@ -1,0 +1,339 @@
+# Coverage for "std::serial": the integer wire format ("detail") and values through an archive. An integer is its bytes
+# at its own width, least significant first; it reads back from any width up to 8 bytes that holds the value.
+
+!test(group="std/serial")
+fun test_unsigned_is_little_endian_at_its_width() -> Void {
+  let mut out = Vec[U8]::new()
+  std::serial::detail::write_integer(&mut out, 4660_u16)
+  std::debug::assert(out.len() == 2_uz, "a U16 is two bytes")
+  std::debug::assert(out[0_uz]@ == 52_u8, "least significant byte first")
+  std::debug::assert(out[1_uz]@ == 18_u8, "then the next")
+  std::debug::assert(std::serial::detail::read_unsigned[16_u32](&out).unwrap() == 4660_u16, "and it reads back")
+}
+
+!test(group="std/serial")
+fun test_signed_round_trips() -> Void {
+  let mut out = Vec[U8]::new()
+  std::serial::detail::write_integer(&mut out, -2_s32)
+  std::debug::assert(out.len() == 4_uz, "an S32 is four bytes")
+  std::debug::assert(std::serial::detail::read_signed[32_u32](&out).unwrap() == -2_s32, "a negative reads back")
+}
+
+!test(group="std/serial")
+fun test_signed_widens_with_its_sign() -> Void {
+  let mut out = Vec[U8]::new()
+  std::serial::detail::write_integer(&mut out, -1_s8)
+  std::debug::assert(std::serial::detail::read_signed[32_u32](&out).unwrap() == -1_s32, "one byte sign-extends")
+}
+
+!test(group="std/serial")
+fun test_a_value_too_wide_for_the_type_fails() -> Void {
+  let mut out = Vec[U8]::new()
+  std::serial::detail::write_integer(&mut out, 300_u16)
+  std::debug::assert(std::serial::detail::read_unsigned[8_u32](&out).is_fail(), "300 is no U8")
+  let mut neg = Vec[U8]::new()
+  std::serial::detail::write_integer(&mut neg, -129_s16)
+  std::debug::assert(std::serial::detail::read_signed[8_u32](&neg).is_fail(), "-129 is no S8")
+}
+
+!test(group="std/serial")
+fun test_no_bytes_or_more_than_eight_fails() -> Void {
+  let empty = Vec[U8]::new()
+  std::debug::assert(std::serial::detail::read_unsigned[64_u32](&empty).is_fail(), "no bytes")
+  let mut nine = Vec[U8]::new()
+  std::serial::detail::write_integer(&mut nine, 1_u64)
+  nine.append(0_u8)
+  std::debug::assert(std::serial::detail::read_unsigned[64_u32](&nine).is_fail(), "nine bytes")
+}
+
+!test(group="std/serial")
+fun test_values_round_trip_through_an_archive() -> Void {
+  let mut ar = std::serial::archive::Archive()
+  let mut flag = true
+  ar.write(&mut flag).unwrap()
+  let mut text = Str::from("héllo")
+  ar.write(&mut text).unwrap()
+  let bytes = ar.take_output()
+
+  let mut back = std::serial::archive::Archive::new_for_loading(&bytes)
+  let mut flag_back = false
+  back.read(&mut flag_back).unwrap()
+  let mut text_back = Str::new()
+  back.read(&mut text_back).unwrap()
+  back.expect_end().unwrap()
+  std::debug::assert(flag_back, "the Bool reads back")
+  std::debug::assert(text_back == text, "the Str reads back, a byte over 0x7f included")
+}
+
+!test(group="std/serial")
+fun test_truncated_data_fails() -> Void {
+  let mut ar = std::serial::archive::Archive()
+  let mut flag = true
+  ar.write(&mut flag).unwrap()
+  let mut bytes = ar.take_output()
+  bytes.take_last()
+  let mut back = std::serial::archive::Archive::new_for_loading(&bytes)
+  let mut flag_back = false
+  std::debug::assert(back.read(&mut flag_back).is_fail(), "the length runs past the data")
+}
+
+!test(group="std/serial")
+fun test_fields_round_trip_through_transfer() -> Void {
+  let mut ar = std::serial::archive::Archive()
+  let mut flag = true
+  let mut text = Str::from("abc")
+  ar.transfer(&mut flag, &mut text).unwrap()
+  let bytes = ar.take_output()
+
+  let mut back = std::serial::archive::Archive::new_for_loading(&bytes)
+  let mut flag_back = false
+  let mut text_back = Str::from("")
+  back.transfer(&mut flag_back, &mut text_back).unwrap()
+  std::debug::assert(flag_back, "the Bool, first")
+  std::debug::assert(text_back == Str::from("abc"), "then the Str")
+  std::debug::assert(back.at_end(), "and nothing after")
+}
+
+!test(group="std/serial")
+fun test_transfer_stops_at_the_first_failure() -> Void {
+  let mut ar = std::serial::archive::Archive()
+  let mut flag = true
+  ar.transfer(&mut flag).unwrap()
+  let bytes = ar.take_output()
+
+  let mut back = std::serial::archive::Archive::new_for_loading(&bytes)
+  let mut flag_back = false
+  let mut text_back = Str::from("unread")
+  std::debug::assert(back.transfer(&mut flag_back, &mut text_back).is_fail(), "no bytes left for the Str")
+  std::debug::assert(flag_back, "the Bool before it was read")
+  std::debug::assert(text_back == Str::from("unread"), "the Str is left as it was")
+}
+
+!test(group="std/serial")
+fun test_integers_round_trip_through_an_archive() -> Void {
+  let mut ar = std::serial::archive::Archive()
+  let mut a = 200_u8
+  let mut b = 4660_u16
+  let mut c = -2_s32
+  let mut d = 18446744073709551615_u64
+  let mut e = -9000000000_s64
+  let mut f = 12345_uz
+  ar.transfer(&mut a, &mut b, &mut c, &mut d, &mut e, &mut f).unwrap()
+  let bytes = ar.take_output()
+
+  let mut back = std::serial::archive::Archive::new_for_loading(&bytes)
+  let mut a_back = 0_u8
+  let mut b_back = 0_u16
+  let mut c_back = 0_s32
+  let mut d_back = 0_u64
+  let mut e_back = 0_s64
+  let mut f_back = 0_uz
+  back.transfer(&mut a_back, &mut b_back, &mut c_back, &mut d_back, &mut e_back, &mut f_back).unwrap()
+  back.expect_end().unwrap()
+  std::debug::assert(a_back == 200_u8, "a U8 over 0x7f")
+  std::debug::assert(b_back == 4660_u16, "a U16")
+  std::debug::assert(c_back == -2_s32, "a negative S32")
+  std::debug::assert(d_back == 18446744073709551615_u64, "the largest U64")
+  std::debug::assert(e_back == -9000000000_s64, "a negative S64")
+  std::debug::assert(f_back == 12345_uz, "a USize")
+}
+
+!test(group="std/serial")
+fun test_an_integer_field_widens_between_versions() -> Void {
+  let mut small = -5_s8
+  let bytes = S8::save(&mut small)
+  std::debug::assert(bytes.len() == 1_uz, "an S8 is one byte")
+  std::debug::assert(S32::load(&bytes).unwrap() == -5_s32, "and loads as an S32")
+  let mut big = 70000_u32
+  let wide = U32::save(&mut big)
+  std::debug::assert(U16::load(&wide).is_fail(), "70000 is no U16")
+}
+
+!test(group="std/serial")
+fun test_floats_round_trip_through_an_archive() -> Void {
+  let mut ar = std::serial::archive::Archive()
+  let mut a = 1.5_f16
+  let mut b = -3.25_f32
+  let mut c = 0.1_f64
+  let mut d = F8::from(2.0_f32)
+  ar.transfer(&mut a, &mut b, &mut c, &mut d).unwrap()
+  let bytes = ar.take_output()
+
+  let mut back = std::serial::archive::Archive::new_for_loading(&bytes)
+  let mut a_back = 0.0_f16
+  let mut b_back = 0.0_f32
+  let mut c_back = 0.0_f64
+  let mut d_back = F8::from(0.0_f32)
+  back.transfer(&mut a_back, &mut b_back, &mut c_back, &mut d_back).unwrap()
+  back.expect_end().unwrap()
+  std::debug::assert(a_back == 1.5_f16, "an F16")
+  std::debug::assert(b_back == -3.25_f32, "a negative F32")
+  std::debug::assert(c_back == 0.1_f64, "an F64, bit for bit")
+  std::debug::assert(F32::from(d_back) == 2.0_f32, "an F8")
+}
+
+!test(group="std/serial")
+fun test_a_float_loads_only_from_its_own_width() -> Void {
+  let mut x = 1.0_f32
+  let bytes = F32::save(&mut x)
+  std::debug::assert(bytes.len() == 4_uz, "an F32 is four bytes")
+  std::debug::assert(F64::load(&bytes).is_fail(), "its bits are no F64")
+  std::debug::assert(F16::load(&bytes).is_fail(), "nor an F16")
+}
+
+!test(group="std/serial")
+fun test_chars_round_trip() -> Void {
+  let mut c = 'é'
+  let bytes = Char::save(&mut c)
+  std::debug::assert(bytes.len() == 4_uz, "a Char is its code point as a U32")
+  std::debug::assert(Char::load(&bytes).unwrap() == 'é', "and reads back")
+  let mut narrow = 65_u8
+  std::debug::assert(Char::load(&U8::save(&mut narrow)).unwrap() == 'A', "from a narrower width too")
+}
+
+!test(group="std/serial")
+fun test_a_surrogate_is_no_char() -> Void {
+  let mut surrogate = 55296_u32
+  std::debug::assert(Char::load(&U32::save(&mut surrogate)).is_fail(), "0xd800 is no Unicode scalar value")
+  let mut past = 1114112_u32
+  std::debug::assert(Char::load(&U32::save(&mut past)).is_fail(), "nor is 0x110000")
+}
+
+!test(group="std/serial")
+fun test_a_vec_of_scalars_is_one_width_byte_then_the_elements() -> Void {
+  let mut v = Vec[U16]::new()
+  v.append(1_u16)
+  v.append(258_u16)
+  v.append(65535_u16)
+  let bytes = Vec[U16]::save(&mut v)
+  std::debug::assert(bytes.len() == 7_uz, "the width byte and three elements of two bytes")
+  std::debug::assert(bytes[0_uz]@ == 2_u8, "the width")
+  std::debug::assert(bytes[3_uz]@ == 2_u8, "the second element, least significant byte first")
+  std::debug::assert(bytes[4_uz]@ == 1_u8, "then its next byte")
+  std::debug::assert(Vec[U16]::load(&bytes).unwrap() == v, "and it reads back")
+
+  let wide = Vec[U32]::load(&bytes).unwrap()
+  std::debug::assert(wide.len() == 3_uz and wide[2_uz]@ == 65535_u32, "and widens as a lone U16 does")
+  std::debug::assert(Vec[U8]::load(&bytes).is_fail(), "but 258 is no U8")
+}
+
+!test(group="std/serial")
+fun test_vecs_of_each_scalar_kind_round_trip() -> Void {
+  let mut bytes = Vec[U8]::new()
+  bytes.append(0_u8)
+  bytes.append(255_u8)
+  std::debug::assert(Vec[U8]::load(&Vec[U8]::save(&mut bytes)).unwrap() == bytes, "U8")
+  let mut ints = Vec[S64]::new()
+  ints.append(-1_s64)
+  ints.append(9000000000_s64)
+  std::debug::assert(Vec[S64]::load(&Vec[S64]::save(&mut ints)).unwrap() == ints, "S64")
+  let mut floats = Vec[F64]::new()
+  floats.append(0.1_f64)
+  floats.append(-2.5_f64)
+  std::debug::assert(Vec[F64]::load(&Vec[F64]::save(&mut floats)).unwrap() == floats, "F64")
+  let mut flags = Vec[Bool]::new()
+  flags.append(true)
+  flags.append(false)
+  std::debug::assert(Vec[Bool]::load(&Vec[Bool]::save(&mut flags)).unwrap() == flags, "Bool")
+  let mut chars = Vec[Char]::new()
+  chars.append('a')
+  chars.append('€')
+  std::debug::assert(Vec[Char]::load(&Vec[Char]::save(&mut chars)).unwrap() == chars, "Char")
+}
+
+!test(group="std/serial")
+fun test_an_empty_vec_of_scalars_is_its_width_alone() -> Void {
+  let mut v = Vec[S32]::new()
+  let bytes = Vec[S32]::save(&mut v)
+  std::debug::assert(bytes.len() == 1_uz, "just the width")
+  std::debug::assert(Vec[S32]::load(&bytes).unwrap().len() == 0_uz, "and it reads back empty")
+}
+
+!test(group="std/serial")
+fun test_a_malformed_vec_of_scalars_fails() -> Void {
+  let empty = Vec[U8]::new()
+  std::debug::assert(Vec[U16]::load(&empty).is_fail(), "no width byte")
+  let mut zero = Vec[U8]::new()
+  zero.append(0_u8)
+  zero.append(1_u8)
+  std::debug::assert(Vec[U16]::load(&zero).is_fail(), "a width of 0")
+  let mut ragged = Vec[U8]::new()
+  ragged.append(2_u8)
+  ragged.append(1_u8)
+  ragged.append(0_u8)
+  ragged.append(1_u8)
+  std::debug::assert(Vec[U16]::load(&ragged).is_fail(), "not a whole number of elements")
+  let mut f32s = Vec[F32]::new()
+  f32s.append(1.0_f32)
+  std::debug::assert(Vec[F64]::load(&Vec[F32]::save(&mut f32s)).is_fail(), "a float's bits at another width")
+}
+
+!test(group="std/serial")
+fun test_a_vec_of_other_values_round_trips() -> Void {
+  let mut texts = Vec[Str]::new()
+  texts.append(Str::from("héllo"))
+  texts.append(Str::from(""))
+  texts.append(Str::from("abc"))
+  let bytes = Vec[Str]::save(&mut texts)
+  let back = Vec[Str]::load(&bytes).unwrap()
+  std::debug::assert(back.len() == 3_uz, "each element length-prefixed")
+  std::debug::assert(back[0_uz]@ == Str::from("héllo"), "the first")
+  std::debug::assert(back[1_uz]@ == Str::from(""), "the empty one too")
+  std::debug::assert(back[2_uz]@ == Str::from("abc"), "the last")
+
+  let mut empty = Vec[Str]::new()
+  std::debug::assert(Vec[Str]::save(&mut empty).len() == 0_uz, "no elements is no bytes")
+}
+
+!test(group="std/serial")
+fun test_nested_vecs_round_trip() -> Void {
+  let mut inner = Vec[U8]::new()
+  inner.append(7_u8)
+  let mut outer = Vec[Vec[U8]]::new()
+  outer.append(inner.clone())
+  outer.append(Vec[U8]::new())
+  outer.append(inner)
+  let bytes = Vec[Vec[U8]]::save(&mut outer)
+  std::debug::assert(Vec[Vec[U8]]::load(&bytes).unwrap() == outer, "the outer is generic, each inner the scalar form")
+}
+
+cls Point {
+  !public x: S32
+  !public label: Str
+  !public visible: Bool
+}
+
+sup Point ext std::serial::archive::AutoSerial {
+  fun serialize(&mut self, ar: &mut std::serial::archive::Archive) -> Res[Void, std::serial::archive::SerialErr] {
+    ret ar.transfer(&mut self.x, &mut self.label, &mut self.visible)
+  }
+}
+
+!test(group="std/serial")
+fun test_an_auto_serial_type_round_trips() -> Void {
+  let mut p = Point(x=-7_s32, label=Str::from("origin"), visible=true)
+  let bytes = Point::save(&mut p)
+  let back = Point::load(&bytes).unwrap()
+  std::debug::assert(back.x == -7_s32, "the first field")
+  std::debug::assert(back.label == Str::from("origin"), "the second")
+  std::debug::assert(back.visible, "the third")
+}
+
+!test(group="std/serial")
+fun test_an_auto_serial_type_fails_on_a_bad_last_field() -> Void {
+  # The archive moves past a field's bytes before loading them, so it ends at the end either way: only the field's own
+  # `Fail`, returned through `serialize`, shows the bad byte.
+  let mut p = Point(x=1_s32, label=Str::from("a"), visible=true)
+  let mut bytes = Point::save(&mut p)
+  let last = bytes.len() - 1_uz
+  bytes[mut last]@ = 2_u8
+  std::debug::assert(Point::load(&bytes).is_fail(), "2 is no Bool")
+}
+
+!test(group="std/serial")
+fun test_an_auto_serial_type_fails_on_missing_fields() -> Void {
+  let mut x = 1_s32
+  let mut ar = std::serial::archive::Archive()
+  ar.write(&mut x).unwrap()
+  std::debug::assert(Point::load(&ar.take_output()).is_fail(), "only the first field is there")
+}

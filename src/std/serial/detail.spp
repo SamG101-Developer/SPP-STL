@@ -1,0 +1,73 @@
+use std::num::sized_integer_signed::SizedIntegerSigned
+use std::num::sized_integer_unsigned::SizedIntegerUnsigned
+use std::serial::archive::SerialErr
+
+# The wire format: an integer is its bytes at its own width, least significant
+# first; a length is a `U64`. Only widths up to 64 bits fit it (the
+# `w <= 64_u32` constraints), as a value is read back through a `U64`. The data
+# is bytes, not text: a `Str` would encode each byte from 0x80 up as two.
+
+!package
+fun write_integer[cmp w: U32 and w <= 64_u32](out: &mut Vec[U8], value: SizedIntegerUnsigned[w]) -> Void {
+  write_bits(out, U64::from(value), w / 8_u32)
+}
+
+!package
+fun write_integer[cmp w: U32 and w <= 64_u32](out: &mut Vec[U8], value: SizedIntegerSigned[w]) -> Void {
+  write_bits(out, U64::from(value), w / 8_u32)
+}
+
+!package
+fun write_length(out: &mut Vec[U8], length: USize) -> Void {
+  write_integer(out, U64::from(length))
+}
+
+!package
+fun read_unsigned[cmp w: U32 and w <= 64_u32](bytes: &View[U8]) -> Res[SizedIntegerUnsigned[w], SerialErr] {
+  # Any width up to 8 bytes is read, so a field can widen between versions; a
+  # value the type cannot hold is an error, not truncated.
+  let bits = read_bits(bytes)?
+  let value = SizedIntegerUnsigned[w]::from(bits)
+  case U64::from(value) != bits { ret Fail(err=SerialErr) }
+  ret Pass(val=value)
+}
+
+!package
+fun read_signed[cmp w: U32 and w <= 64_u32](bytes: &View[U8]) -> Res[SizedIntegerSigned[w], SerialErr] {
+  # As "read_unsigned", the top byte's sign bit extended to 64 bits first. The
+  # bytes are checked (1 to 8) before the shift is worked out from their count.
+  let count = bytes.len()
+  let bits = read_bits(bytes)?
+  let shift = U32::from(64_uz - 8_uz * count)
+  let wide = S64::from(bits << shift) >> shift
+  let value = SizedIntegerSigned[w]::from(wide)
+  case S64::from(value) != wide { ret Fail(err=SerialErr) }
+  ret Pass(val=value)
+}
+
+!package
+fun read_length(bytes: &View[U8]) -> Res[USize, SerialErr] {
+  ret Pass(val=USize::from(read_unsigned[64_u32](bytes)?))
+}
+
+fun write_bits(out: &mut Vec[U8], mut bits: U64, count: U32) -> Void {
+  let mut i = 0_u32
+  loop i < count {
+    out.append(U8::from(bits))
+    bits >>= 8_u32
+    i += 1_u32
+  }
+}
+
+fun read_bits(bytes: &View[U8]) -> Res[U64, SerialErr] {
+  # 1 to 8 bytes, least significant first, zero-extended.
+  let count = bytes.len()
+  case count == 0_uz or count > 8_uz { ret Fail(err=SerialErr) }
+  let mut bits = 0_u64
+  let mut i = count
+  loop i > 0_uz {
+    i -= 1_uz
+    bits = (bits << 8_u32) | U64::from(bytes[i]@)
+  }
+  ret Pass(val=bits)
+}

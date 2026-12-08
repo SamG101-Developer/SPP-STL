@@ -1,497 +1,623 @@
 use std::clone::Clone
-use std::range::Range
+use std::format::Format
+use std::format::Formatter
+use std::io::StreamErr
+use std::num::bases::One
+use std::num::bases::Zero
 use std::num::sized_integer_unsigned::SizedIntegerUnsigned
+use std::ops::add::Add
+use std::ops::add::AddAssign
+use std::ops::bit_and::BitAnd
+use std::ops::bit_and::BitAndAssign
+use std::ops::bit_ior::BitIor
+use std::ops::bit_ior::BitIorAssign
+use std::ops::bit_shl::BitShl
+use std::ops::bit_shl::BitShlAssign
+use std::ops::bit_shr::BitShr
+use std::ops::bit_shr::BitShrAssign
+use std::ops::bit_xor::BitXor
+use std::ops::bit_xor::BitXorAssign
+use std::ops::div::Div
+use std::ops::div::DivAssign
+use std::ops::eq::Eq
+use std::ops::mul::Mul
+use std::ops::mul::MulAssign
+use std::ops::ord::Ord
+use std::ops::pow::Pow
+use std::ops::pow::PowAssign
+use std::ops::rem::Rem
+use std::ops::rem::RemAssign
+use std::ops::sub::Sub
+use std::ops::sub::SubAssign
+use std::range::Range
 
 !public
 cls BigUInt {
-  data: Vec[U32]
+  # An unsigned integer of any size: its digits in base 2^32 ("limbs"), least
+  # significant first. Always trimmed: no leading zero limbs, and zero is one
+  # zero limb (never empty), so each number has exactly one representation.
+  #
+  # Every arithmetic operator is implemented once, in place (`add_assign`,
+  # ...), where the limbs can be reused; the owned forms (`a + b`) take `self`
+  # by value and run the in-place one on it. Division is the exception: one
+  # `div_rem` gives both results, and `/`, `%` and their assign forms take the
+  # half they want.
+  # @let data: The limbs, least significant first.
+
+  !package data: Vec[U32]
 }
+
+# ---- Construction and conversion ---------------------------------------------------------------------------------
 
 sup [cmp w: U32] BigUInt ext From[SizedIntegerUnsigned[w]] {
   fun from(that: SizedIntegerUnsigned[w]) -> Self {
-    # One limb per 32 bits of `w`, counted out rather than stepped until the value runs out. The loop this replaces
-    # ended on `temp == 0` and advanced with `temp >>= 32_u32`, which for a 32-bit `w` - which is what every caller
-    # passes - is a shift by the operand's own width. That came back unchanged, the condition never went false, and
-    # the `append` inside ran until the process was killed by the kernel.
-    #
-    # Counting the limbs makes termination independent of the shift, and taking the last limb without a step after it
-    # means a full-width shift is never reached at all.
-    let mut val = BigUInt()
+    # One limb per 32 bits of `w`, counted out rather than stepped until the
+    # value runs out: for a 32-bit `w` the step would be a shift by the whole
+    # width. The last limb is taken without a step after it, so a full-width
+    # shift is never reached.
+    let mut val = BigUInt(data=Vec[U32]::new())
     let mut temp = that
     let limbs = (w + 31_u32) / 32_u32
     let mut i = 0_u32
-
     loop i < limbs {
       val.data.append(U32::from(temp & SizedIntegerUnsigned[w]::from(0xffffffff_u32)))
       i += 1_u32
       case i < limbs { temp >>= 32_u32 }
     }
-
     val.trim()
     ret val
   }
 }
 
+sup BigUInt ext Zero {
+  fun zero() -> Self {
+    let mut data = Vec[U32]::new()
+    data.append(0_u32)
+    ret BigUInt(data)
+  }
+
+  fun is_zero(&self) -> Bool {
+    ret self.data.len() == 1_uz and self.data[0_uz]@ == 0_u32
+  }
+}
+
+sup BigUInt ext One {
+  fun one() -> Self {
+    let mut data = Vec[U32]::new()
+    data.append(1_u32)
+    ret BigUInt(data)
+  }
+
+  fun is_one(&self) -> Bool {
+    ret self.data.len() == 1_uz and self.data[0_uz]@ == 1_u32
+  }
+}
+
 sup BigUInt {
   !public
-  fun is_even(&self) -> Bool {
-    ret self.data[0_uz].is_even()
+  fun try_from(text: &StrView) -> Opt[Self] {
+    # Parse decimal text, as `from_str_radix` with a radix of 10.
+    ret Self::from_str_radix(text, 10_u32)
   }
 
   !public
-  fun is_odd(&self) -> Bool {
-    ret self.data[0_uz].is_odd()
-  }
-
-  !public
-  fun zero() -> Self {
-    let mut val = BigUInt()
-    val.data.append(0_u32)
-    ret val
-  }
-
-  !public
-  fun one() -> Self {
-    let mut val = BigUInt()
-    val.data.append(1_u32)
-    ret val
-  }
-
-  !public
-  fun is_zero(&self) -> Bool {
-    ret self.data.len() == 1_uz and self.data[0_uz] == 0_u32
-  }
-
-  !public
-  fun is_one(&self) -> Bool {
-    ret self.data.len() == 1_uz and self.data[0_uz] == 1_u32
-  }
-
-  !public
-  fun trim(&mut self) -> Void {
-    # Drop the leading zero limbs, so that a value has one representation rather than several. Everything that compares
-    # two of these - `is_zero`, `is_one`, `eq`, `ord` - reads `data.len()`, so an untrimmed result compares unequal to
-    # the same number arrived at another way. A limb count of one is the floor: zero is `[0]`, not `[]`.
-    #
-    # Shrunk with `resize` rather than by popping, because `Vec::take_last` reaches `RawBuf::take_at`, whose body is
-    # not implemented.
-    let mut len = self.data.len()
-    loop len > 1_uz and self.data[len - 1_uz]@ == 0_u32 { len -= 1_uz }
-    self.data.resize(len, 0_u32)
-  }
-
-  !public
-  fun bit_length(&self) -> USize {
-    # The position of the highest set bit, counting from one, or zero for a zero value. Every shift is expressed in
-    # terms of this, and `div_assign` aligns the divisor with it, so a placeholder answer of zero silently turned all
-    # of those into no-ops.
-    #
-    # The most significant limb is found by scanning down rather than by taking the last one, so that the answer does
-    # not depend on `trim` having already run.
-    let mut i = self.data.len()
-    loop i > 0_uz {
-      i -= 1_uz
-      let limb = self.data[i]@
-      case limb != 0_u32 {
-        ret 32_uz * i + USize::from(32_u32 - limb.leading_zeros())
-      }
+  fun from_str_radix(text: &StrView, radix: U32) -> Opt[Self] {
+    # Parse an optional `+` then one or more digits, `0-9` then `a-z` in either
+    # case, of any length. No prefix, separator or whitespace.
+    # @let text: The text to parse.
+    # @let radix: The base of the digits, from 2 to 36.
+    # @ret: The value, or `None` if the text is malformed.
+    let digits = case text.starts_with('+') { text[1_uz to text.len()]@ } else { text@ }
+    case digits.is_empty() { ret None }
+    let mut value = BigUInt::zero()
+    loop byte in digits.bytes() {
+      value.mul_small_add(radix, byte.to_digit(radix)?)
     }
-    ret 0_uz
+    ret Some(val=value)
+  }
+
+  !public
+  fun to_u64(&self) -> Opt[U64] {
+    # The value as a `U64`, or `None` if it does not fit.
+    case self.data.len() > 2_uz { ret None }
+    let low = U64::from(self.data[0_uz]@)
+    ret case self.data.len() == 2_uz { Some(val=low | (U64::from(self.data[1_uz]@) << 32_u32)) } else { Some(val=low) }
   }
 
   !public
   fun to_usize(&self) -> USize {
-    # The number this holds, for the callers that need a count rather than a big number - a shift distance above all.
-    # Anything wider than one limb saturates: a distance past 32 bits is already past every width that could be
-    # shifted, so no caller can tell "very large" from "larger still".
-    case self.data.len() == 0_uz { ret 0_uz }
+    # The value as a count, saturating at `USize`'s maximum: for callers that
+    # need a distance or a length, where "too large" means the same thing at
+    # any size.
+    let value = self.to_u64()
+    ret case value.is_some() { USize::from(value.unwrap()) } else { std::limits::Limits[USize]::max }
+  }
 
-    let mut i = self.data.len()
-    loop i > 1_uz {
-      case self.data[i - 1_uz]@ != 0_u32 { ret std::limits::Limits[USize]::max }
-      i -= 1_uz
-    }
-    ret USize::from(self.data[0_uz]@)
+  !public
+  fun is_even(&self) -> Bool {
+    ret (self.data[0_uz]@ & 1_u32) == 0_u32
+  }
+
+  !public
+  fun is_odd(&self) -> Bool {
+    ret self.is_even().not
+  }
+
+  !public
+  fun bit_length(&self) -> USize {
+    # The position of the highest set bit, counting from one; zero for zero.
+    let top = self.data.len() - 1_uz
+    let limb = self.data[top]@
+    case limb == 0_u32 { ret 0_uz }
+    ret 32_uz * top + USize::from(32_u32 - limb.leading_zeros())
   }
 }
 
 sup BigUInt ext Clone {
   fun clone(&self) -> Self {
-    # Cloned, not moved: "self" is a shared borrow, so the digits belong to whoever lent them.
     ret BigUInt(data=self.data.clone())
   }
 }
 
-sup BigUInt ext std::ops::bit_and::BitAnd {
-  fun bit_and(mut self, that: Self) -> Self {
-    self &= that
-    ret self
+sup BigUInt ext Format {
+  fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
+    # Decimal, under the placeholder's spec (width, fill, `+`).
+    let digits = self.to_decimal()
+    formatter.pad_integral(true, &digits)
+    ret Pass[Void]()
   }
 }
 
-sup BigUInt ext std::ops::bit_ior::BitIor {
-  fun bit_ior(mut self, that: Self) -> Self {
-    self |= that
-    ret self
-  }
-}
-
-sup BigUInt ext std::ops::bit_xor::BitXor {
-  fun bit_xor(mut self, that: Self) -> Self {
-    self ^= that
-    ret self
-  }
-}
-
-sup BigUInt ext std::ops::bit_not::BitNot {
-  fun bit_not(mut self) -> Self {
-    loop i in Range::between(0_uz, self.data.len()) {
-      self.data[mut i].bit_not_assign()
+sup BigUInt {
+  !package
+  fun to_decimal(&self) -> Str {
+    # The decimal digits. Built nine digits at a time, dividing by 10^9 in
+    # place, least significant group first, so the bytes are written backwards
+    # and reversed at the end.
+    let mut value = self.clone()
+    let mut reversed = Vec[U8]::new()
+    let mut more = true
+    loop more {
+      let mut chunk = value.div_rem_small(1000000000_u32)
+      let top = value.is_zero()
+      # A group below the top one is padded to nine digits; the top one is not.
+      let mut written = 0_u32
+      loop chunk != 0_u32 or written == 0_u32 or (top.not and written < 9_u32) {
+        reversed.append(48_u8 + U8::from(chunk % 10_u32))
+        chunk /= 10_u32
+        written += 1_u32
+      }
+      more = top.not
     }
-    ret self
+    let mut bytes = Vec[U8]::new()
+    let mut i = reversed.len()
+    loop i > 0_uz {
+      i -= 1_uz
+      bytes.append(reversed[i]@)
+    }
+    ret Str::from_utf8_unchecked(&bytes)
   }
 }
 
-sup BigUInt ext std::ops::bit_shl::BitShl {
-  fun bit_shl(mut self, that: Self) -> Self {
-    self <<= that
-    ret self
+# ---- Internals ---------------------------------------------------------------------------------------------------
+
+sup BigUInt {
+  !package
+  fun trim(&mut self) -> Void {
+    # Drops leading zero limbs, keeping at least one. Shrunk with `resize`
+    # rather than by popping, which reaches an unimplemented `RawBuf::take_at`.
+    let mut len = self.data.len()
+    loop len > 1_uz and self.data[len - 1_uz]@ == 0_u32 { len -= 1_uz }
+    self.data.resize(len, 0_u32)
+  }
+
+  !package
+  fun take(&mut self) -> Self {
+    # Moves the value out, leaving zero behind (`replace` on the field: on
+    # `self` itself it would move the borrow).
+    ret BigUInt(data=std::mem::ops::replace(&mut self.data, BigUInt::zero().data))
+  }
+
+  !package
+  fun set_zero(&mut self) -> Void {
+    self.data.clear()
+    self.data.append(0_u32)
+  }
+
+  !package
+  fun mul_small_add(&mut self, factor: U32, addend: U32) -> Void {
+    # `self = self * factor + addend`, in one pass over the limbs.
+    let mut carry = U64::from(addend)
+    loop i in Range::between(0_uz, self.data.len()) {
+      let product = U64::from(self.data[i]@) * U64::from(factor) + carry
+      self.data[mut i]@ = U32::from(product & 0xffffffff_u64)
+      carry = product >> 32_u32
+    }
+    case carry != 0_u64 { self.data.append(U32::from(carry)) }
+    self.trim()
+  }
+
+  !package
+  fun div_rem_small(&mut self, divisor: U32) -> U32 {
+    # `self /= divisor`, answering the remainder: one pass from the top limb.
+    let d = U64::from(divisor)
+    let mut rem = 0_u64
+    let mut i = self.data.len()
+    loop i > 0_uz {
+      i -= 1_uz
+      let current = (rem << 32_u32) | U64::from(self.data[i]@)
+      self.data[mut i]@ = U32::from(current / d)
+      rem = current % d
+    }
+    self.trim()
+    ret U32::from(rem)
   }
 }
 
-sup BigUInt ext std::ops::bit_shr::BitShr {
-  fun bit_shr(mut self, that: Self) -> Self {
-    self >>= that
-    ret self
+sup BigUInt {
+  !public
+  fun div_rem(self, that: Self) -> (Self, Self) {
+    # The quotient and the remainder together, from one division (Knuth's
+    # algorithm D: one quotient limb per step, estimated from the top two limbs
+    # and corrected at most twice). Division by zero stops.
+    std::abort::abort_if(that.is_zero(), "BigUInt: division by zero")
+    case self.ord(&that) < 0_s32 { ret (BigUInt::zero(), self) }
+    case that.data.len() == 1_uz {
+      let mut q = self
+      let r = q.div_rem_small(that.data[0_uz]@)
+      ret (q, BigUInt::from(r))
+    }
+
+    # Normalise: shift both so the divisor's top limb has its high bit set,
+    # which makes each estimate at most two too large.
+    let shift = USize::from(that.data[that.data.len() - 1_uz]@.leading_zeros())
+    let mut v = that
+    v.bit_shl_assign(shift)
+    let mut u = self
+    u.bit_shl_assign(shift)
+    u.data.append(0_u32)
+
+    let n = v.data.len()
+    let m = u.data.len() - n - 1_uz
+    let mut q = Vec[U32]::new()
+    q.resize(m + 1_uz, 0_u32)
+    let base = 0x100000000_u64
+    let v_top = U64::from(v.data[n - 1_uz]@)
+    let v_next = U64::from(v.data[n - 2_uz]@)
+
+    let mut j = m + 1_uz
+    loop j > 0_uz {
+      j -= 1_uz
+      let num = (U64::from(u.data[j + n]@) << 32_u32) | U64::from(u.data[j + n - 1_uz]@)
+      let mut q_hat = num / v_top
+      let mut r_hat = num % v_top
+      let mut adjusting = true
+      loop adjusting {
+        # Short-circuits on `q_hat >= base`, so the product never overflows.
+        adjusting = q_hat >= base or q_hat * v_next > ((r_hat << 32_u32) | U64::from(u.data[j + n - 2_uz]@))
+        case adjusting {
+          q_hat -= 1_u64
+          r_hat += v_top
+          case r_hat >= base { adjusting = false }
+        }
+      }
+
+      # u[j..j+n] -= q_hat * v.
+      let mut carry = 0_u64
+      let mut borrow = 0_u64
+      loop i in Range::between(0_uz, n) {
+        let p = q_hat * U64::from(v.data[i]@) + carry
+        carry = p >> 32_u32
+        let t = U64::from(u.data[i + j]@).sub_wrapping(p & 0xffffffff_u64).sub_wrapping(borrow)
+        u.data[mut i + j]@ = U32::from(t & 0xffffffff_u64)
+        borrow = (t >> 63_u32) & 1_u64
+      }
+      let t = U64::from(u.data[j + n]@).sub_wrapping(carry).sub_wrapping(borrow)
+      u.data[mut j + n]@ = U32::from(t & 0xffffffff_u64)
+
+      # The estimate was one too large (rare): add v back.
+      case ((t >> 63_u32) & 1_u64) != 0_u64 {
+        q_hat -= 1_u64
+        let mut c = 0_u64
+        loop i in Range::between(0_uz, n) {
+          let s = U64::from(u.data[i + j]@) + U64::from(v.data[i]@) + c
+          u.data[mut i + j]@ = U32::from(s & 0xffffffff_u64)
+          c = s >> 32_u32
+        }
+        u.data[mut j + n]@ = U32::from((U64::from(u.data[j + n]@) + c) & 0xffffffff_u64)
+      }
+      q[mut j]@ = U32::from(q_hat)
+    }
+
+    let mut quotient = BigUInt(data=q)
+    quotient.trim()
+    u.data.resize(n, 0_u32)
+    let mut remainder = BigUInt(data=u.data)
+    remainder.trim()
+    remainder.bit_shr_assign(shift)
+    ret (quotient, remainder)
+  }
+
+  !public
+  fun gcd(self, that: Self) -> Self {
+    # The greatest common divisor, by Euclid's algorithm; `gcd(0, 0)` is zero.
+    let mut a = self
+    let mut b = that
+    loop b.is_zero().not {
+      let (_, r) = a.div_rem(b.clone())
+      a = b
+      b = r
+    }
+    ret a
+  }
+
+  !public
+  fun isqrt(&self) -> Self {
+    # The integer square root, `floor(sqrt(self))`, by Newton's iteration from
+    # an overestimate, stopping when it no longer decreases.
+    case self.is_zero() { ret BigUInt::zero() }
+    let mut x = BigUInt::one()
+    x.bit_shl_assign((self.bit_length() + 1_uz) / 2_uz)
+    let mut more = true
+    loop more {
+      let (q, _) = self.clone().div_rem(x.clone())
+      let mut y = x.clone()
+      y.add_assign(q)
+      y.bit_shr_assign(1_uz)
+      more = y.ord(&x) < 0_s32
+      case more { x = y }
+    }
+    ret x
   }
 }
 
-sup BigUInt ext std::ops::add::Add {
+sup BigUInt ext AddAssign {
+  fun add_assign(&mut self, that: Self) -> Void {
+    let len = self.data.len().max(that.data.len())
+    self.data.resize(len, 0_u32)
+    let mut carry = 0_u64
+    loop i in Range::between(0_uz, len) {
+      let b = case i < that.data.len() { that.data[i]@ } else { 0_u32 }
+      let sum = U64::from(self.data[i]@) + U64::from(b) + carry
+      self.data[mut i]@ = U32::from(sum & 0xffffffff_u64)
+      carry = sum >> 32_u32
+    }
+    case carry != 0_u64 { self.data.append(U32::from(carry)) }
+  }
+}
+
+sup BigUInt ext SubAssign {
+  fun sub_assign(&mut self, that: Self) -> Void {
+    # Stops if `that` is larger: an unsigned result cannot be negative.
+    std::abort::abort_if(self.ord(&that) < 0_s32, "BigUInt: subtraction would be negative")
+    let mut borrow = 0_u64
+    loop i in Range::between(0_uz, self.data.len()) {
+      let b = case i < that.data.len() { U64::from(that.data[i]@) } else { 0_u64 }
+      let diff = U64::from(self.data[i]@).sub_wrapping(b).sub_wrapping(borrow)
+      self.data[mut i]@ = U32::from(diff & 0xffffffff_u64)
+      borrow = (diff >> 63_u32) & 1_u64
+    }
+    self.trim()
+  }
+}
+
+sup BigUInt ext MulAssign {
+  fun mul_assign(&mut self, that: Self) -> Void {
+    # Schoolbook: an n-limb by m-limb product, into n + m limbs.
+    case self.is_zero() or that.is_zero() {
+      self.set_zero()
+      ret
+    }
+    let mut out = Vec[U32]::new()
+    out.resize(self.data.len() + that.data.len(), 0_u32)
+    loop i in Range::between(0_uz, self.data.len()) {
+      let a = U64::from(self.data[i]@)
+      let mut carry = 0_u64
+      loop j in Range::between(0_uz, that.data.len()) {
+        let prod = a * U64::from(that.data[j]@) + U64::from(out[i + j]@) + carry
+        out[mut i + j]@ = U32::from(prod & 0xffffffff_u64)
+        carry = prod >> 32_u32
+      }
+      out[mut i + that.data.len()]@ = U32::from(carry)
+    }
+    self.data = out
+    self.trim()
+  }
+}
+
+sup BigUInt ext DivAssign {
+  fun div_assign(&mut self, that: Self) -> Void {
+    let (q, _) = self.take().div_rem(that)
+    self.data = q.data
+  }
+}
+
+sup BigUInt ext RemAssign {
+  fun rem_assign(&mut self, that: Self) -> Void {
+    let (_, r) = self.take().div_rem(that)
+    self.data = r.data
+  }
+}
+
+sup BigUInt ext PowAssign[U32] {
+  fun pow_assign(&mut self, that: U32) -> Void {
+    # Square-and-multiply, the base only squared while bits of the exponent
+    # remain (the last square would never be read). `0^0` is one.
+    let mut base = self.take()
+    self.data = BigUInt::one().data
+    let mut e = that
+    loop e != 0_u32 {
+      case (e & 1_u32) != 0_u32 { self.mul_assign(base.clone()) }
+      e >>= 1_u32
+      case e != 0_u32 { base.mul_assign(base.clone()) }
+    }
+  }
+}
+
+sup BigUInt ext BitAndAssign {
+  fun bit_and_assign(&mut self, that: Self) -> Void {
+    let len = self.data.len().min(that.data.len())
+    self.data.resize(len, 0_u32)
+    loop i in Range::between(0_uz, len) { self.data[mut i]@ = self.data[i]@ & that.data[i]@ }
+    self.trim()
+  }
+}
+
+sup BigUInt ext BitIorAssign {
+  fun bit_ior_assign(&mut self, that: Self) -> Void {
+    let len = self.data.len().max(that.data.len())
+    self.data.resize(len, 0_u32)
+    loop i in Range::between(0_uz, that.data.len()) { self.data[mut i]@ = self.data[i]@ | that.data[i]@ }
+  }
+}
+
+sup BigUInt ext BitXorAssign {
+  fun bit_xor_assign(&mut self, that: Self) -> Void {
+    let len = self.data.len().max(that.data.len())
+    self.data.resize(len, 0_u32)
+    loop i in Range::between(0_uz, that.data.len()) { self.data[mut i]@ = self.data[i]@ ^ that.data[i]@ }
+    self.trim()
+  }
+}
+
+sup BigUInt ext BitShlAssign[USize] {
+  fun bit_shl_assign(&mut self, that: USize) -> Void {
+    # Whole limbs first, then the bits within a limb, through a 64-bit
+    # intermediate so no shift is by a full width.
+    case that == 0_uz or self.is_zero() { ret }
+    let word_shift = that / 32_uz
+    let bit_shift = U32::from(that % 32_uz)
+    let mut out = Vec[U32]::new()
+    out.resize(self.data.len() + word_shift + 1_uz, 0_u32)
+    loop i in Range::between(0_uz, self.data.len()) {
+      let shifted = U64::from(self.data[i]@) << bit_shift
+      out[mut i + word_shift]@ = out[i + word_shift]@ | U32::from(shifted & 0xffffffff_u64)
+      out[mut i + word_shift + 1_uz]@ = U32::from(shifted >> 32_u32)
+    }
+    self.data = out
+    self.trim()
+  }
+}
+
+sup BigUInt ext BitShrAssign[USize] {
+  fun bit_shr_assign(&mut self, that: USize) -> Void {
+    let word_shift = that / 32_uz
+    case word_shift >= self.data.len() {
+      self.set_zero()
+      ret
+    }
+    let bit_shift = U32::from(that % 32_uz)
+    let len = self.data.len() - word_shift
+    let mut out = Vec[U32]::new()
+    out.resize(len, 0_u32)
+    loop i in Range::between(0_uz, len) {
+      let mut window = U64::from(self.data[i + word_shift]@)
+      case i + word_shift + 1_uz < self.data.len() {
+        window = window | (U64::from(self.data[i + word_shift + 1_uz]@) << 32_u32)
+      }
+      out[mut i]@ = U32::from((window >> bit_shift) & 0xffffffff_u64)
+    }
+    self.data = out
+    self.trim()
+  }
+}
+
+# ---- Owned arithmetic (through the in-place forms) ---------------------------------------------------------------
+
+sup BigUInt ext Add {
   fun add(mut self, that: Self) -> Self {
     self += that
     ret self
   }
 }
 
-sup BigUInt ext std::ops::sub::Sub {
+sup BigUInt ext Sub {
   fun sub(mut self, that: Self) -> Self {
     self -= that
     ret self
   }
 }
 
-sup BigUInt ext std::ops::mul::Mul {
+sup BigUInt ext Mul {
   fun mul(mut self, that: Self) -> Self {
     self *= that
     ret self
   }
 }
 
-sup BigUInt ext std::ops::div::Div {
-  fun div(mut self, that: Self) -> Self {
-    self /= that
-    ret self
+sup BigUInt ext Div {
+  fun div(self, that: Self) -> Self {
+    let (q, _) = self.div_rem(that)
+    ret q
   }
 }
 
-sup BigUInt ext std::ops::rem::Rem {
-  fun rem(mut self, that: Self) -> Self {
-    self %= that
-    ret self
+sup BigUInt ext Rem {
+  fun rem(self, that: Self) -> Self {
+    let (_, r) = self.div_rem(that)
+    ret r
   }
 }
 
-sup BigUInt ext std::ops::pow::Pow {
-  fun pow(mut self, that: Self) -> Self {
+sup BigUInt ext Pow[U32] {
+  fun pow(mut self, that: U32) -> Self {
     self **= that
     ret self
   }
 }
 
-sup BigUInt ext std::ops::bit_and::BitAndAssign {
-  fun bit_and_assign(&mut self, that: Self) -> Void {
-    let len = self.data.len().min(that.data.len())
-    self.data.resize(len, 0_u32)
-    loop i in Range::between(0_uz, len) {
-      self.data[mut i] &= that.data[i]@
-    }
-    self.trim()
+sup BigUInt ext BitAnd {
+  fun bit_and(mut self, that: Self) -> Self {
+    self &= that
+    ret self
   }
 }
 
-sup BigUInt ext std::ops::bit_ior::BitIorAssign {
-  fun bit_ior_assign(&mut self, that: Self) -> Void {
-    let len = self.data.len().max(that.data.len())
-    self.data.resize(len, 0_u32)
-    loop i in Range::between(0_uz, len) {
-      let a = self.data[i]@
-      let b = case i < that.data.len() { that.data[i]@ } else { 0_u32 }
-      self.data[mut i]@ = a | b
-    }
-    self.trim()
+sup BigUInt ext BitIor {
+  fun bit_ior(mut self, that: Self) -> Self {
+    self |= that
+    ret self
   }
 }
 
-sup BigUInt ext std::ops::bit_xor::BitXorAssign {
-  fun bit_xor_assign(&mut self, that: Self) -> Void {
-    let len = self.data.len().max(that.data.len())
-    self.data.resize(len, 0_u32)
-    loop i in Range::between(0_uz, len) {
-      let a = self.data[i]@
-      let b = case i < that.data.len() { that.data[i]@ } else { 0_u32 }
-      self.data[mut i]@ = a ^ b
-    }
-    self.trim()
+sup BigUInt ext BitXor {
+  fun bit_xor(mut self, that: Self) -> Self {
+    self ^= that
+    ret self
   }
 }
 
-sup BigUInt ext std::ops::bit_shl::BitShlAssign {
-  fun bit_shl_assign(&mut self, that: Self) -> Void {
-    # "that" is taken by move, so it is discarded here, once everything needed from it has been read. The distance is
-    # the number "that" holds, read with `to_usize`; it was being read with `bit_length`, which is where the top bit
-    # sits rather than what the value is, so every shift went by about the logarithm of the distance asked for.
-    let that_is_zero = that.is_zero()
-    let distance = that.to_usize()
-
-    case that_is_zero { ret }
-    let word_shift = distance / 32_uz
-    let bit_shift = distance % 32_uz
-
-    let mut val = BigUInt::zero()
-    val.data.resize(self.data.len() + USize::from(word_shift) + 1_uz, 0_u32)
-
-    loop i in Range::between(0_uz, self.data.len()) {
-      let shifted = U64::from(self.data[i]@) << U32::from(bit_shift)
-      val.data[mut i + USize::from(word_shift) + 0_uz]@ |= U32::from(shifted & 0xffffffff_u64)
-      val.data[mut i + USize::from(word_shift) + 1_uz]@ |= U32::from(shifted >> 32_u32)
-    }
-
-    self.data = val.data
-    self.trim()
+sup BigUInt ext BitShl[USize] {
+  fun bit_shl(mut self, that: USize) -> Self {
+    self <<= that
+    ret self
   }
 }
 
-sup BigUInt ext std::ops::bit_shr::BitShrAssign {
-  fun bit_shr_assign(&mut self, that: Self) -> Void {
-    # "that" is taken by move, so it is discarded here, once everything needed from it has been read. As in the left
-    # shift, the distance is the number "that" holds rather than the position of its top bit.
-    let that_is_zero = that.is_zero()
-    let distance = that.to_usize()
-
-    case that_is_zero { ret }
-    let word_shift = distance / 32_uz
-    let bit_shift = distance % 32_uz
-
-    # Shifting everything out answers zero without looking at the digits, so the working copy is only made once
-    # that case is out of the way - it was being cloned and then abandoned on this path.
-    case USize::from(word_shift) >= self.data.len() {
-      self.data.clear()
-      self.data.append(0_u32)
-      ret
-    }
-
-    let mut val = self.clone()
-    loop i in Range::between(word_shift, self.data.len()) {
-      let mut shifted = U64::from(self.data[i]@)
-      case i + 1_uz < self.data.len() { shifted |= U64::from(self.data[i + 1_uz]@) << 32_u32 }
-      shifted >>= U32::from(bit_shift)
-      val.data[mut i - USize::from(word_shift)]@ = U32::from(shifted & 0xffffffff_u64)
-    }
-
-    # The working copy started at the full width but only the low "len - word_shift" limbs were written, so the ones
-    # above that still hold the pre-shift digits. Dropping them is not something `trim` can do - they are not zero.
-    val.data.resize(self.data.len() - USize::from(word_shift), 0_u32)
-
-    self.data = val.data
-    self.trim()
+sup BigUInt ext BitShr[USize] {
+  fun bit_shr(mut self, that: USize) -> Self {
+    self >>= that
+    ret self
   }
 }
 
-sup BigUInt ext std::ops::add::AddAssign {
-  fun add_assign(&mut self, that: Self) -> Void {
-    let len = self.data.len().max(that.data.len())
-    self.data.resize(len, 0_u32)
-    let mut carry = 0_u64
+# ---- Comparison --------------------------------------------------------------------------------------------------
 
-    loop i in Range::between(0_uz, len) {
-      let a = self.data[i]@
-      let b = case i < that.data.len() { that.data[i]@ } else { 0_u32 }
-      let sum = U64::from(a) + U64::from(b) + carry
-      self.data[mut i]@ = U32::from(sum & 0xffffffff_u64)
-      carry = sum >> 32_u32
-    }
-
-    case carry != 0_u64 { self.data.append(U32::from(carry)) }
-  }
-}
-
-sup BigUInt ext std::ops::sub::SubAssign {
-  fun sub_assign(&mut self, that: Self) -> Void {
-    case self < that { std::abort::abort("BigUInt::sub: subtraction would result in negative value") }
-    let mut borrow = 0_u64
-
-    # Each difference replaces the limb it came from. This was appending instead, which left the operand limbs in
-    # place and put the answer after them - a result of twice the width, holding the wrong number.
-    loop i in Range::between(0_uz, self.data.len()) {
-      let a = U64::from(self.data[i]@)
-      let b = case i < that.data.len() { U64::from(that.data[i]@) } else { 0_u64 }
-      let sub = a.sub_wrapping(b).sub_wrapping(borrow)
-      self.data[mut i]@ = U32::from(sub & 0xffffffff_u64)
-      borrow = (sub >> 63_u32) & 0x1_u64
-    }
-
-    self.trim()
-  }
-}
-
-sup BigUInt ext std::ops::mul::MulAssign {
-  fun mul_assign(&mut self, that: Self) -> Void {
-    # Skip for known answers.
-    case self.is_zero() or that.is_zero() {
-      self.data.clear()
-      self.data.append(0_u32)
-      ret
-    }
-
-    case self.is_one() {
-      self.data = that.data
-      ret
-    }
-
-    # The accumulator is indexed, not appended to, so it has to be the full width of the product before the loops
-    # start - "BigUInt()" leaves "data" empty, which is why "zero" and "from" both append to it explicitly. An
-    # n-limb by m-limb product occupies at most n+m limbs: the inner loop reaches "i + j" (at most n+m-2) and the
-    # carry below reaches "i + m" (at most n+m-1). Without this every one of those indexes was out of bounds.
-    let mut val = BigUInt()
-    val.data.resize(self.data.len() + that.data.len(), 0_u32)
-
-    loop i in Range::between(0_uz, self.data.len()) {
-      let mut carry = 0_u64
-      loop j in Range::between(0_uz, that.data.len()) {
-        let a = U64::from(self.data[i]@)
-        let b = U64::from(that.data[j]@)
-        let existing = U64::from(val.data[i + j]@)
-        let prod = a * b + existing + carry
-        val.data[mut i + j]@ = U32::from(prod & 0xffffffff_u64)
-        carry = prod >> 32_u32
-      }
-      case carry != 0_u64 {
-        val.data[mut i + that.data.len()]@ += U32::from(carry)
-      }
-    }
-
-    self.data = val.data
-    self.trim()
-  }
-}
-
-sup BigUInt ext std::ops::div::DivAssign {
-  fun div_assign(&mut self, that: Self) -> Void {
-    # Skip for known answers.
-    case that.is_zero() { std::abort::abort("BigUInt::div: division by zero") }
-    case that.is_one() {
-      ret
-    }
-    case self < that {
-      self.data.clear()
-      self.data.append(0_u32)
-      ret
-    }
-
-    let mut dividend = self.clone()
-    let divisor = that # Taken by move, so there is nothing to clone.
-    let mut quotient = BigUInt::zero()
-
-    # Align a copy of the divisor with the dividend's top bit, then walk it back down one place at a time, taking it
-    # off whenever it still fits. The counter is a `USize` rather than a `BigUInt`, because an unsigned big number is
-    # never less than zero: a loop guarded on `shift >= zero` never ends, which is what this did.
-    let mut shift = dividend.bit_length() - divisor.bit_length()
-    let mut window = divisor.clone().bit_shl(BigUInt::from(shift))
-    let mut more = true
-
-    loop more {
-      case dividend >= window {
-        dividend -= window.clone()
-
-        # Set bit `shift` of the quotient, through a shifted one rather than by indexing limb zero - the latter only
-        # ever reached the low 32 bits, so every quotient bit above that was dropped.
-        quotient |= BigUInt::one().bit_shl(BigUInt::from(shift))
-      }
-      case shift == 0_uz { more = false }
-      else {
-        window >>= BigUInt::one()
-        shift -= 1_uz
-      }
-    }
-
-    # "quotient" is taken apart by the assignment below - its only attribute moves out of it - but the working
-    # values are still whole and have to go somewhere.
-
-    self.data = quotient.data
-    self.trim()
-  }
-}
-
-sup BigUInt ext std::ops::rem::RemAssign {
-  fun rem_assign(&mut self, that: Self) -> Void {
-    self -= (self.clone() / that.clone()) * that
-  }
-}
-
-sup BigUInt ext std::ops::pow::PowAssign {
-  fun pow_assign(&mut self, that: Self) -> Void {
-    let mut val = BigUInt::one()
-    let mut base = self.clone()
-    let mut exponent = that # Taken by move, so there is nothing to clone.
-
-    # Todo: the base is squared on every pass including the last, where the result is never read. The squaring doubles
-    #  the limb count each time, so the wasted pass is the largest allocation the whole call makes.
-    loop exponent.is_zero().not {
-      case (exponent.data[0_uz] & 1_u32) != 0_u32 { val *= base.clone() }
-      base *= base.clone()
-      exponent >>= BigUInt::one()
-    }
-
-    # "val" is taken apart by the assignment below; the working values are still whole.
-
-    self.data = val.data
-  }
-}
-
-sup BigUInt ext std::ops::eq::Eq {
-  # Deferred to `ord` rather than comparing the limb vectors directly, so that two values holding the same number
-  # compare equal even when one of them carries leading zero limbs.
-
+sup BigUInt ext Eq {
   fun eq(&self, that: &Self) -> Bool {
-    ret self.ord(that) == 0_s32
-  }
-
-  fun ne(&self, that: &Self) -> Bool {
-    ret self.ord(that) != 0_s32
+    # Trimmed, so equal numbers have equal limbs.
+    ret self.data == that.data
   }
 }
 
-sup BigUInt ext std::ops::ord::Ord {
-  # Ordering is by magnitude: the value with more significant limbs is the larger, and at equal width the first limb
-  # that differs, scanning down, decides. Leading zero limbs are skipped on both sides, so a value that has not been
-  # through `trim` orders the same as the trimmed form of the same number.
-
+sup BigUInt ext Ord {
   fun ord(&self, that: &Self) -> S32 {
+    # More limbs is larger (both trimmed); at equal width, the first limb that
+    # differs from the top decides.
+    case self.data.len() != that.data.len() {
+      ret case self.data.len() < that.data.len() { -1_s32 } else { 1_s32 }
+    }
     let mut i = self.data.len()
-    loop i > 0_uz {
-      case self.data[i - 1_uz]@ != 0_u32 { exit }
-      i -= 1_uz
-    }
-
-    let mut j = that.data.len()
-    loop j > 0_uz {
-      case that.data[j - 1_uz]@ != 0_u32 { exit }
-      j -= 1_uz
-    }
-
-    case i < j { ret -1_s32 }
-    case i > j { ret 1_s32 }
-
     loop i > 0_uz {
       i -= 1_uz
       let l = self.data[i]@
@@ -502,4 +628,3 @@ sup BigUInt ext std::ops::ord::Ord {
     ret 0_s32
   }
 }
-

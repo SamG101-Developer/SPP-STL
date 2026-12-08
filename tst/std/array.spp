@@ -235,3 +235,48 @@ fun test_taking_an_array_of_owned_elements_apart_moves_each_once() -> Void {
   let (first, rest) = [Str::from("a"), Str::from("bc")].pop_front()
   std::debug::assert(first.len() == 1_uz and rest[0_uz].len() == 2_uz, "each element moved once")
 }
+
+!test(group="std/array")
+fun test_adding_two_arrays_joins_them() -> Void {
+  let joined: Arr[S32, 5_uz] = [1, 2] + [3, 4, 5]
+  std::debug::assert(joined == [1, 2, 3, 4, 5], "the left array's elements then the right's")
+  let again = joined + [6]
+  std::debug::assert(again.len() == 6_uz and again[5_uz]@ == 6, "a joined array joins again")
+}
+
+!test(group="std/array")
+fun test_adding_arrays_of_owned_elements_moves_each_once() -> Void {
+  let joined = [Str::from("a"), Str::from("bc")] + [Str::from("def")]
+  std::debug::assert(joined[0_uz].len() == 1_uz and joined[2_uz].len() == 3_uz, "each element moved once")
+}
+
+!test(group="std/array")
+fun test_cloning_an_array_of_owned_elements_clones_each() -> Void {
+  let a = [Str::from("a"), Str::from("bc")]
+  let mut b = a.clone()
+  b[mut 0_uz].append('x')
+  std::debug::assert(a[0_uz].len() == 1_uz and b[0_uz].len() == 2_uz and b[1_uz].len() == 2_uz, "the copy is independent")
+}
+
+!test(group="std/array")
+fun test_cloning_a_nested_array_clones_each_row() -> Void {
+  let a = [[Vec[S32]::new_filled(2_uz, 7_s32)], [Vec[S32]::new_filled(1_uz, 8_s32)]]
+  let b = a.clone()
+  std::debug::assert(b[0_uz][0_uz].len() == 2_uz and b[1_uz][0_uz].len() == 1_uz, "rows of heap-owning elements")
+}
+
+!test(group="std/array")
+fun test_from_fn_builds_each_element_from_its_index() -> Void {
+  let squares = Arr[U64, 5_uz]::from_fn(|i: USize| U64::from(i * i))
+  std::debug::assert(squares == [0_u64, 1_u64, 4_u64, 9_u64, 16_u64], "i * i")
+  let words = Arr[Str, 3_uz]::from_fn(|i: USize| Str::from(i))
+  std::debug::assert(words[2_uz]@ == "2", "owned elements")
+}
+
+!test(group="std/array")
+fun test_from_fn_builds_elements_that_cannot_be_zero() -> Void {
+  # "Arr[Single[S32], 3]()" is E139 (a zeroed "Single" is a null pointer);
+  # "from_fn" makes each one.
+  let boxes = Arr[Single[S32], 3_uz]::from_fn(|i: USize| Single[S32]::new(S32::from(i) * 10_s32))
+  std::debug::assert(boxes[1_uz].fwd_ref()@ == 10_s32 and boxes[2_uz].fwd_ref()@ == 20_s32, "each built from its index")
+}

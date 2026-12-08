@@ -352,6 +352,45 @@ fun test_the_maths_functions_checked_and_raised_forms() -> Void {
 }
 
 !test(group="std/num/sized_floating_point")
+fun test_mul_add_rounds_once() -> Void {
+  std::debug::assert(2.0_f64.mul_add(3.0_f64, 1.0_f64) == 7.0_f64, "2 * 3 + 1 is 7")
+  std::debug::assert(-1.5_f64.mul_add(4.0_f64, 0.5_f64) == -5.5_f64, "a negative product")
+
+  # (1 + e)(1 - e) is 1 - e², which rounds to 1 unless the multiply is fused
+  # (e = 2^-27, so e² is under half an ulp of 1): fused, "- 1" leaves -e².
+  let a = 1.000000007450580596923828125_f64
+  let b = 0.999999992549419403076171875_f64
+  std::debug::assert(a.mul_add(b, -1.0_f64) < 0.0_f64, "fused: the tiny product survives")
+  std::debug::assert(a.mul_add_ieee(b, -1.0_f64) < 0.0_f64, "the IEEE form is fused too")
+
+  let max = std::intrinsics::float_max_val[F64]()
+  std::debug::assert(max.mul_add_checked(2.0_f64, 0.0_f64).is_none(), "an overflow is None")
+  let (big, raised) = max.mul_add_raised(2.0_f64, 0.0_f64)
+  std::debug::assert(raised and big.is_positive_infinity(), "an overflow raises, with IEEE's infinity")
+}
+
+!test(group="std/num/sized_floating_point")
+fun test_hypot_does_not_overflow_or_underflow() -> Void {
+  std::debug::assert(3.0_f64.hypot(4.0_f64) == 5.0_f64, "a 3-4-5 triangle")
+  std::debug::assert(-3.0_f64.hypot(4.0_f64) == 5.0_f64, "signs do not matter")
+  std::debug::assert(0.0_f64.hypot(0.0_f64) == 0.0_f64, "zero is zero")
+  std::debug::assert(0.0_f64.hypot(-2.0_f64) == 2.0_f64, "one side zero is the other's magnitude")
+
+  # The squares of these overflow (and, divided by the maximum, underflow to 0),
+  # but the hypotenuse is in range.
+  let k = std::intrinsics::float_max_val[F64]() / 8.0_f64
+  let big = (3.0_f64 * k).hypot(4.0_f64 * k)
+  std::debug::assert((big - 5.0_f64 * k).abs() <= 5.0_f64 * k * 0.000000000000001_f64, "large parts")
+  let t = 1.0_f64 / std::intrinsics::float_max_val[F64]()
+  std::debug::assert((3.0_f64 * t).hypot(4.0_f64 * t).is_zero().not, "tiny parts do not vanish")
+
+  let max = std::intrinsics::float_max_val[F64]()
+  std::debug::assert(max.hypot_checked(max).is_none(), "a hypotenuse past the range is None")
+  std::debug::assert(F64::inf().hypot_ieee(F64::nan()).is_positive_infinity(), "IEEE: infinity beats NaN")
+  std::debug::assert(F64::nan().hypot_ieee(1.0_f64).is_nan(), "IEEE: a NaN part gives NaN")
+}
+
+!test(group="std/num/sized_floating_point")
 fun test_copysign_moves_only_the_sign() -> Void {
   std::debug::assert(1.5_f64.copysign(-2.0_f64) == -1.5_f64, "takes a negative sign")
   std::debug::assert(-1.5_f64.copysign(3.0_f64) == 1.5_f64, "takes a positive sign")

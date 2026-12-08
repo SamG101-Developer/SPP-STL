@@ -1,8 +1,418 @@
 use std::bignum::bigint::BigInt
+use std::bignum::biguint::BigUInt
+use std::clone::Clone
+use std::format::Format
+use std::format::Formatter
+use std::io::StreamErr
+use std::num::bases::One
+use std::num::bases::Zero
+use std::num::sized_integer_signed::SizedIntegerSigned
+use std::num::sized_integer_unsigned::SizedIntegerUnsigned
+use std::ops::add::Add
+use std::ops::add::AddAssign
+use std::ops::div::Div
+use std::ops::div::DivAssign
+use std::ops::eq::Eq
+use std::ops::mul::Mul
+use std::ops::mul::MulAssign
+use std::ops::neg::Neg
+use std::ops::ord::Ord
+use std::ops::sub::Sub
+use std::ops::sub::SubAssign
+
+!public
+cmp default_precision: USize = 34_uz
 
 !public
 cls BigDec {
-  int_val: BigInt
-  scale: S64
+  # A decimal number of any size and precision: `unscaled * 10^-scale`, so
+  # `12.345` is `12345` at scale 3. Sums, differences and products are exact.
+  # A quotient need not terminate (1 / 3), so `/` rounds to
+  # `default_precision` significant digits (34, as IEEE decimal128), half to
+  # even; `div_with` takes the digit count. Comparison is numeric: `1.0` equals
+  # `1.00`.
+  #
+  # As for the integers, each arithmetic operator is implemented once, in
+  # place; the owned forms run it on `self`.
+  # @let unscaled: The digits, as an integer.
+  # @let scale: How many of them are after the point (negative: zeros before
+  #   it).
+
+  !package unscaled: BigInt
+  !package scale: S64
 }
 
+sup [cmp w: U32] BigDec ext From[SizedIntegerUnsigned[w]] {
+  fun from(that: SizedIntegerUnsigned[w]) -> Self {
+    ret BigDec(unscaled=BigInt::from(that), scale=0_s64)
+  }
+}
+
+sup [cmp w: U32] BigDec ext From[SizedIntegerSigned[w]] {
+  fun from(that: SizedIntegerSigned[w]) -> Self {
+    ret BigDec(unscaled=BigInt::from(that), scale=0_s64)
+  }
+}
+
+sup BigDec ext From[BigInt] {
+  fun from(that: BigInt) -> Self {
+    ret BigDec(unscaled=that, scale=0_s64)
+  }
+}
+
+sup BigDec ext Zero {
+  fun zero() -> Self {
+    ret BigDec(unscaled=BigInt::zero(), scale=0_s64)
+  }
+
+  fun is_zero(&self) -> Bool {
+    ret self.unscaled.is_zero()
+  }
+}
+
+sup BigDec ext One {
+  fun one() -> Self {
+    ret BigDec(unscaled=BigInt::one(), scale=0_s64)
+  }
+
+  fun is_one(&self) -> Bool {
+    ret self.ord(&BigDec::one()) == 0_s32
+  }
+}
+
+sup BigDec {
+  !public
+  fun new(unscaled: BigInt, scale: S64) -> Self {
+    # `unscaled * 10^-scale`.
+    ret BigDec(unscaled, scale)
+  }
+
+  !public
+  fun try_from(text: &StrView) -> Opt[Self] {
+    # Parse `[+-]digits[.digits][(e|E)[+-]digits]`, with at least one digit
+    # before or after the point: `12`, `-0.5`, `.25`, `1.5e-3`. Any number of
+    # digits; the exponent must fit an `S64`.
+    let mut end = text.len()
+    let mut exponent = 0_s64
+    let e = text.find_char('e')
+    let big_e = text.find_char('E')
+    let e_at = case e.is_some() { e } else { big_e }
+    case e_at.is_some() {
+      end = e_at.unwrap()
+      exponent = S64::try_from(&text[end + 1_uz to text.len()]@)?
+    }
+
+    let mut i = 0_uz
+    let negative = text.starts_with('-')
+    case negative or text.starts_with('+') { i = 1_uz }
+    let mut magnitude = BigUInt::zero()
+    let mut digits = 0_uz
+    let mut after_point = 0_s64
+    let mut seen_point = false
+    let bytes = text[0_uz to end]@
+    let mut k = 0_uz
+    loop byte in bytes.bytes() {
+      case k >= i {
+        case byte == b'.' and seen_point.not { seen_point = true }
+        else {
+          magnitude.mul_small_add(10_u32, byte.to_digit(10_u32)?)
+          digits += 1_uz
+          case seen_point { after_point += 1_s64 }
+        }
+      }
+      k += 1_uz
+    }
+    case digits == 0_uz { ret None }
+    ret Some(val=BigDec(unscaled=BigInt::signed(negative, magnitude), scale=after_point - exponent))
+  }
+
+  !public
+  fun unscaled(&self) -> BigInt {
+    ret self.unscaled.clone()
+  }
+
+  !public
+  fun scale(&self) -> S64 {
+    ret self.scale
+  }
+
+  !public
+  fun is_negative(&self) -> Bool {
+    ret self.unscaled.is_negative()
+  }
+
+  !public
+  fun signum(&self) -> S32 {
+    ret self.unscaled.signum()
+  }
+
+  !public
+  fun abs(self) -> Self {
+    ret BigDec(unscaled=self.unscaled.abs(), scale=self.scale)
+  }
+
+  !public
+  fun trunc(&self) -> BigInt {
+    # The integer part, toward zero.
+    ret self.clone().truncate(0_s64).rescaled(0_s64).unscaled
+  }
+}
+
+sup BigDec ext Clone {
+  fun clone(&self) -> Self {
+    ret BigDec(unscaled=self.unscaled.clone(), scale=self.scale)
+  }
+}
+
+sup BigDec {
+  !package
+  fun pow10(n: S64) -> BigUInt {
+    ret BigUInt::from(10_u32).pow(U32::from(n))
+  }
+
+  !package
+  fun decimal_digits(value: &BigUInt) -> USize {
+    ret value.to_decimal().len()
+  }
+
+  !package
+  fun rescaled(self, scale: S64) -> Self {
+    # The same value at a larger (or equal) scale: the digits gain zeros.
+    case scale <= self.scale { ret self }
+    let mut unscaled = self.unscaled
+    unscaled.mul_assign(BigInt::from(BigDec::pow10(scale - self.scale)))
+    ret BigDec(unscaled, scale)
+  }
+
+  !package
+  fun drop_digits(self, places: S64, half_even: Bool) -> Self {
+    # Divides the digits by `10^places`, `places > 0`, rounding half to even, or
+    # toward zero when `half_even` is false.
+    let negative = self.unscaled.is_negative()
+    let divisor = BigDec::pow10(places)
+    let (q, r) = self.unscaled.magnitude().div_rem(divisor.clone())
+    let mut quotient = q
+    case half_even {
+      let mut twice = r
+      twice.bit_shl_assign(1_uz)
+      let order = twice.ord(&divisor)
+      case order > 0_s32 or (order == 0_s32 and quotient.is_odd()) { quotient.add_assign(BigUInt::one()) }
+    }
+    ret BigDec(unscaled=BigInt::signed(negative, quotient), scale=self.scale - places)
+  }
+
+  !public
+  fun round(self, scale: S64) -> Self {
+    # Rounded to `scale` places after the point (before it, if negative), half
+    # to even. A value already that precise is unchanged.
+    case self.scale <= scale { ret self }
+    let places = self.scale - scale
+    ret self.drop_digits(places, true)
+  }
+
+  !public
+  fun truncate(self, scale: S64) -> Self {
+    # Cut to `scale` places after the point, toward zero.
+    case self.scale <= scale { ret self }
+    let places = self.scale - scale
+    ret self.drop_digits(places, false)
+  }
+
+  !public
+  fun normalize(self) -> Self {
+    # The same value with trailing zeros after the point dropped (`1.500` is
+    # `1.5`, `2.0` is `2`).
+    let mut out = self
+    case out.unscaled.is_zero() { ret BigDec::zero() }
+    let mut more = out.scale > 0_s64
+    loop more {
+      let (q, r) = out.unscaled.magnitude().div_rem(BigUInt::from(10_u32))
+      more = r.is_zero()
+      case more {
+        out = BigDec(unscaled=BigInt::signed(out.unscaled.is_negative(), q), scale=out.scale - 1_s64)
+        more = out.scale > 0_s64
+      }
+    }
+    ret out
+  }
+
+  !public
+  fun div_with(self, that: Self, digits: USize) -> Self {
+    # The quotient to `digits` significant digits, half to even, trailing zeros
+    # dropped (so an exact quotient, `1 / 4`, is exact). Division by zero stops.
+    std::abort::abort_if(that.is_zero(), "BigDec: division by zero")
+    std::abort::abort_if(digits == 0_uz, "BigDec: no digits asked for")
+    case self.is_zero() { ret BigDec::zero() }
+    let negative = self.unscaled.is_negative() != that.unscaled.is_negative()
+    let a = self.unscaled.magnitude()
+    let b = that.unscaled.magnitude()
+
+    # Scale the dividend up so the integer quotient has more digits than asked
+    # for: one to round with, the rest decided by the remainder.
+    let a_digits = S64::from(BigDec::decimal_digits(&a))
+    let b_digits = S64::from(BigDec::decimal_digits(&b))
+    let mut extra = S64::from(digits) + b_digits - a_digits + 2_s64
+    case extra < 0_s64 { extra = 0_s64 }
+    let mut scaled = a
+    scaled.mul_assign(BigDec::pow10(extra))
+    let (q, r) = scaled.div_rem(b)
+    let sticky = r.is_zero().not
+    let mut out = BigDec(unscaled=BigInt::signed(negative, q), scale=self.scale - that.scale + extra)
+
+    # Round to `digits` significant digits. A non-zero remainder means the
+    # dropped part is never exactly half: nudge it with one more digit.
+    let have = S64::from(BigDec::decimal_digits(&out.unscaled.magnitude()))
+    let surplus = have - S64::from(digits)
+    case surplus > 0_s64 {
+      case sticky {
+        out.unscaled.mul_assign(BigInt::from(10_u32))
+        out.unscaled.add_assign(BigInt::signed(negative, BigUInt::one()))
+        out.scale += 1_s64
+        out = out.drop_digits(surplus + 1_s64, true)
+      }
+      else { out = out.drop_digits(surplus, true) }
+    }
+    ret out.normalize()
+  }
+}
+
+sup BigDec ext Format {
+  fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
+    # Plain decimal (no exponent): `-12.345`, `1200`. A precision (`{:.2}`)
+    # rounds half to even to that many places and pads with zeros to them;
+    # without one, the digits held are shown.
+    let precision = formatter.spec().precision
+    let mut value = self.clone()
+    case precision.is_some() {
+      let places = S64::from(precision.unwrap())
+      value = value.round(places).rescaled(places)
+    }
+    let negative = value.unscaled.is_negative()
+    let digits = value.unscaled.magnitude().to_decimal()
+    let mut text = Str::new()
+    case value.scale <= 0_s64 {
+      text.append_str(&digits)
+      let mut zeros = 0_s64 - value.scale
+      case value.unscaled.is_zero() { zeros = 0_s64 }
+      loop zeros > 0_s64 {
+        text.append('0')
+        zeros -= 1_s64
+      }
+    }
+    else {
+      let scale = USize::from(value.scale)
+      let len = digits.len()
+      case len <= scale {
+        text.append_str("0.")
+        let mut zeros = scale - len
+        loop zeros > 0_uz {
+          text.append('0')
+          zeros -= 1_uz
+        }
+        text.append_str(&digits)
+      }
+      else {
+        text.append_str(&digits[0_uz to len - scale]@)
+        text.append('.')
+        text.append_str(&digits[len - scale to len]@)
+      }
+    }
+    formatter.pad_integral(negative.not, &text)
+    ret Pass[Void]()
+  }
+}
+
+sup BigDec {
+  !package
+  fun align_to(&mut self, scale: S64) -> Void {
+    # Raises the scale to `scale` (not lower), the digits gaining zeros.
+    case scale > self.scale {
+      self.unscaled.mul_assign(BigInt::from(BigDec::pow10(scale - self.scale)))
+      self.scale = scale
+    }
+  }
+}
+
+sup BigDec ext AddAssign {
+  fun add_assign(&mut self, that: Self) -> Void {
+    # At the larger of the two scales, exactly.
+    let scale = self.scale.max(that.scale)
+    self.align_to(scale)
+    let aligned = that.rescaled(scale)
+    self.unscaled.add_assign(aligned.unscaled)
+  }
+}
+
+sup BigDec ext SubAssign {
+  fun sub_assign(&mut self, that: Self) -> Void {
+    self.add_assign(that.neg())
+  }
+}
+
+sup BigDec ext MulAssign {
+  fun mul_assign(&mut self, that: Self) -> Void {
+    # Exact: the digits multiply and the scales add.
+    self.unscaled.mul_assign(that.unscaled)
+    self.scale += that.scale
+  }
+}
+
+sup BigDec ext DivAssign {
+  fun div_assign(&mut self, that: Self) -> Void {
+    # To `default_precision` significant digits; see `div_with`.
+    let me = BigDec(unscaled=self.unscaled.take(), scale=self.scale)
+    let q = me.div_with(that, default_precision)
+    self.unscaled = q.unscaled
+    self.scale = q.scale
+  }
+}
+
+sup BigDec ext Neg {
+  fun neg(self) -> Self {
+    ret BigDec(unscaled=self.unscaled.neg(), scale=self.scale)
+  }
+}
+
+sup BigDec ext Add {
+  fun add(mut self, that: Self) -> Self {
+    self += that
+    ret self
+  }
+}
+
+sup BigDec ext Sub {
+  fun sub(mut self, that: Self) -> Self {
+    self -= that
+    ret self
+  }
+}
+
+sup BigDec ext Mul {
+  fun mul(mut self, that: Self) -> Self {
+    self *= that
+    ret self
+  }
+}
+
+sup BigDec ext Div {
+  fun div(mut self, that: Self) -> Self {
+    self /= that
+    ret self
+  }
+}
+
+sup BigDec ext Eq {
+  fun eq(&self, that: &Self) -> Bool {
+    ret self.ord(that) == 0_s32
+  }
+}
+
+sup BigDec ext Ord {
+  fun ord(&self, that: &Self) -> S32 {
+    # Numerically: both at the larger scale, then as integers.
+    let scale = self.scale.max(that.scale)
+    let a = self.clone().rescaled(scale)
+    let b = that.clone().rescaled(scale)
+    ret a.unscaled.ord(&b.unscaled)
+  }
+}

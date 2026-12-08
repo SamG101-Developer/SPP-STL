@@ -14,7 +14,12 @@ fun test_align_of_reports_the_layout_alignment() -> Void {
   std::debug::assert(std::mem::ops::align_of[U8]() == 1_uz, "a byte is byte-aligned")
   std::debug::assert(std::mem::ops::align_of[U16]() == 2_uz, "two bytes")
   std::debug::assert(std::mem::ops::align_of[U32]() == 4_uz, "four bytes")
-  std::debug::assert(std::mem::ops::align_of[U64]() == 8_uz, "eight bytes")
+
+  # A 64-bit integer is 8-aligned on most targets, but 4-aligned on 32-bit x86
+  # (as C and Rust have it there).
+  let align_u64 = std::mem::ops::align_of[U64]()
+  std::debug::assert(align_u64 == 8_uz or align_u64 == 4_uz, "eight bytes, or four on i686")
+  std::debug::assert(align_u64 == std::mem::ops::align_of[S64](), "signedness does not change the alignment")
 }
 
 !test(group="std/mem/ops")

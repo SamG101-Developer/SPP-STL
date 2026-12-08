@@ -1,303 +1,491 @@
-use std::clone::Clone
-use std::limits::Limits
 use std::bignum::biguint::BigUInt
+use std::clone::Clone
+use std::format::Format
+use std::format::Formatter
+use std::io::StreamErr
+use std::num::bases::One
+use std::num::bases::Zero
 use std::num::sized_integer_signed::SizedIntegerSigned
 use std::num::sized_integer_unsigned::SizedIntegerUnsigned
+use std::ops::add::Add
+use std::ops::add::AddAssign
+use std::ops::bit_and::BitAnd
+use std::ops::bit_and::BitAndAssign
+use std::ops::bit_ior::BitIor
+use std::ops::bit_ior::BitIorAssign
+use std::ops::bit_not::BitNot
+use std::ops::bit_shl::BitShl
+use std::ops::bit_shl::BitShlAssign
+use std::ops::bit_shr::BitShr
+use std::ops::bit_shr::BitShrAssign
+use std::ops::bit_xor::BitXor
+use std::ops::bit_xor::BitXorAssign
+use std::ops::div::Div
+use std::ops::div::DivAssign
 use std::ops::eq::Eq
+use std::ops::mul::Mul
+use std::ops::mul::MulAssign
+use std::ops::neg::Neg
 use std::ops::ord::Ord
-
-# TODO: Move implementations like Add into AddAssign, then for Add, just clone ans assign.
+use std::ops::pow::Pow
+use std::ops::pow::PowAssign
+use std::ops::rem::Rem
+use std::ops::rem::RemAssign
+use std::ops::sub::Sub
+use std::ops::sub::SubAssign
+use std::range::Range
 
 !public
 cls BigInt {
-  sign: Bool
-  data: BigUInt
+  # A signed integer of any size: a sign and a `BigUInt` magnitude. Zero is
+  # never negative, so each number has one representation.
+  #
+  # As for `BigUInt`, each arithmetic operator is implemented once, in place;
+  # the owned forms run it on `self`. Division truncates toward zero and the
+  # remainder takes the dividend's sign, as for the sized integers;
+  # `div_euclid` / `rem_euclid` give the Euclidean pair. The bitwise operators
+  # act as on an infinitely sign-extended two's complement value: `-1 & 3` is
+  # `3`, `!x` is `-x - 1`, `>>` rounds toward negative infinity.
+  # @let negative: Whether the value is below zero (never for zero).
+  # @let magnitude: The absolute value.
+
+  !package negative: Bool
+  !package magnitude: BigUInt
 }
 
 sup [cmp w: U32] BigInt ext From[SizedIntegerUnsigned[w]] {
   fun from(that: SizedIntegerUnsigned[w]) -> Self {
-    ret BigInt(sign=false, data=BigUInt::from(that))
+    ret BigInt(negative=false, magnitude=BigUInt::from(that))
   }
 }
 
 sup [cmp w: U32] BigInt ext From[SizedIntegerSigned[w]] {
   fun from(that: SizedIntegerSigned[w]) -> Self {
-    # Take the magnitude, not the bit pattern. Converting to the unsigned type of the same width reinterprets the two's
-    # complement bits, so "-7" would arrive as a very large positive number and every sign-aware operation would be
-    # built on it. "abs_wrapping" rather than "abs" because the minimum value has no positive counterpart at its own
-    # width - and its wrapped result reinterprets to exactly the magnitude wanted.
-    # @let that: The signed value to convert.
-    # @ret: A `BigInt` with the sign and magnitude of `that`.
-
+    # The magnitude, not the bit pattern. `abs_wrapping` because the minimum
+    # has no positive counterpart at its own width, and its wrapped result read
+    # as unsigned is exactly the magnitude wanted.
     let magnitude = SizedIntegerUnsigned[w]::from(that.abs_wrapping())
-    ret BigInt(sign=that.is_negative(), data=BigUInt::from(magnitude))
+    ret BigInt::signed(that.is_negative(), BigUInt::from(magnitude))
+  }
+}
+
+sup BigInt ext From[BigUInt] {
+  fun from(that: BigUInt) -> Self {
+    ret BigInt(negative=false, magnitude=that)
+  }
+}
+
+sup BigInt ext Zero {
+  fun zero() -> Self {
+    ret BigInt(negative=false, magnitude=BigUInt::zero())
+  }
+
+  fun is_zero(&self) -> Bool {
+    ret self.magnitude.is_zero()
+  }
+}
+
+sup BigInt ext One {
+  fun one() -> Self {
+    ret BigInt(negative=false, magnitude=BigUInt::one())
+  }
+
+  fun is_one(&self) -> Bool {
+    ret self.negative.not and self.magnitude.is_one()
   }
 }
 
 sup BigInt {
-  !private
-  fun signed_from(sign: Bool, data: BigUInt) -> Self {
-    # Build a value from a computed magnitude, dropping the sign when that magnitude is zero. Zero has no sign, and
-    # leaving one on it makes "0" and "-0" two values that compare unequal - which is what "-9 * 0" used to produce.
-    # @let sign: The sign the operation worked out, ignored when `data` is zero.
-    # @let data: The magnitude of the result.
-    # @ret: A `BigInt` holding `data`, negative only if `data` is non-zero.
+  !package
+  fun signed(negative: Bool, magnitude: BigUInt) -> Self {
+    # A value from a sign and a magnitude, the sign dropped for zero.
+    let sign = negative and magnitude.is_zero().not
+    ret BigInt(negative=sign, magnitude)
+  }
 
-    let signed = case data.is_zero() { false } else { sign }
-    ret BigInt(sign=signed, data=data)
+  !package
+  fun take(&mut self) -> Self {
+    # Moves the value out, leaving zero behind.
+    let negative = self.negative
+    self.negative = false
+    ret BigInt(negative, magnitude=self.magnitude.take())
+  }
+
+  !public
+  fun try_from(text: &StrView) -> Opt[Self] {
+    # Parse decimal text, as `from_str_radix` with a radix of 10.
+    ret Self::from_str_radix(text, 10_u32)
+  }
+
+  !public
+  fun from_str_radix(text: &StrView, radix: U32) -> Opt[Self] {
+    # Parse an optional `+` or `-` then one or more digits, of any length.
+    let negative = text.starts_with('-')
+    let digits = case negative { text[1_uz to text.len()]@ } else { text@ }
+    case digits.starts_with('+') or digits.starts_with('-') { ret None }
+    let magnitude = BigUInt::from_str_radix(&digits, radix)?
+    ret Some(val=BigInt::signed(negative, magnitude))
+  }
+
+  !public
+  fun is_negative(&self) -> Bool {
+    ret self.negative
+  }
+
+  !public
+  fun is_positive(&self) -> Bool {
+    ret self.negative.not and self.magnitude.is_zero().not
+  }
+
+  !public
+  fun signum(&self) -> S32 {
+    # -1, 0 or 1.
+    ret case self.negative { -1_s32 } else case self.magnitude.is_zero() { 0_s32 } else { 1_s32 }
+  }
+
+  !public
+  fun abs(self) -> Self {
+    ret BigInt(negative=false, magnitude=self.magnitude)
+  }
+
+  !public
+  fun magnitude(&self) -> BigUInt {
+    # The absolute value, as a `BigUInt`.
+    ret self.magnitude.clone()
   }
 
   !public
   fun is_even(&self) -> Bool {
-    ret self.data.is_even()
+    ret self.magnitude.is_even()
   }
 
   !public
   fun is_odd(&self) -> Bool {
-    ret self.data.is_odd()
+    ret self.magnitude.is_odd()
   }
 
-  !private
-  fun bit_length(&self) -> USize {
-    ret self.data.bit_length()
+  !public
+  fun div_rem(self, that: Self) -> (Self, Self) {
+    # The truncated quotient (toward zero) and its remainder, which takes the
+    # dividend's sign: `q * that + r == self`. Division by zero stops.
+    let q_negative = self.negative != that.negative
+    let r_negative = self.negative
+    let (q, r) = self.magnitude.div_rem(that.magnitude)
+    ret (BigInt::signed(q_negative, q), BigInt::signed(r_negative, r))
+  }
+
+  !public
+  fun div_euclid(self, that: Self) -> Self {
+    # The quotient for which the remainder is never negative.
+    let (q, _) = self.div_rem_euclid(that)
+    ret q
+  }
+
+  !public
+  fun rem_euclid(self, that: Self) -> Self {
+    # The remainder in `0 <= r < |that|`.
+    let (_, r) = self.div_rem_euclid(that)
+    ret r
+  }
+
+  !package
+  fun div_rem_euclid(self, that: Self) -> (Self, Self) {
+    # From the truncated pair: a negative remainder moves one `|that|` up, and
+    # the quotient one step away from zero to match.
+    let divisor_negative = that.negative
+    let divisor_magnitude = that.magnitude.clone()
+    let (q0, r0) = self.div_rem(that)
+    let mut q = q0
+    let mut r = r0
+    case r.negative {
+      r.add_assign(BigInt(negative=false, magnitude=divisor_magnitude))
+      case divisor_negative { q.add_assign(BigInt::one()) } else { q.sub_assign(BigInt::one()) }
+    }
+    ret (q, r)
+  }
+
+  !public
+  fun gcd(self, that: Self) -> BigUInt {
+    # The greatest common divisor of the magnitudes.
+    ret self.magnitude.gcd(that.magnitude)
   }
 }
 
 sup BigInt ext Clone {
   fun clone(&self) -> Self {
-    ret BigInt(sign=self.sign, data=self.data.clone())
+    ret BigInt(negative=self.negative, magnitude=self.magnitude.clone())
   }
 }
 
-sup BigInt ext std::ops::bit_and::BitAnd {
-  fun bit_and(self, that: Self) -> Self {
-    # Forward to BigUInt implementation for magnitude operation
-    let result_data = self.data.bit_and(that.data)
-    let result_sign = self.sign and that.sign
-    ret Self::signed_from(result_sign, result_data)
+sup BigInt ext Format {
+  fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
+    # Decimal, with a `-` for a negative value, under the placeholder's spec.
+    let digits = self.magnitude.to_decimal()
+    formatter.pad_integral(self.negative.not, &digits)
+    ret Pass[Void]()
   }
 }
 
-sup BigInt ext std::ops::bit_ior::BitIor {
-  fun bit_ior(self, that: Self) -> Self {
-    # Forward to BigUInt implementation for magnitude operation
-    let result_data = self.data.bit_ior(that.data)
-    let result_sign = self.sign or that.sign
-    ret Self::signed_from(result_sign, result_data)
-  }
-}
-
-sup BigInt ext std::ops::bit_xor::BitXor {
-  fun bit_xor(self, that: Self) -> Self {
-    # Forward to BigUInt implementation for magnitude operation
-    let result_data = self.data.bit_xor(that.data)
-    let result_sign = self.sign != that.sign
-    ret Self::signed_from(result_sign, result_data)
-  }
-}
-
-sup BigInt ext std::ops::bit_not::BitNot[Ret=Self] {
-  fun bit_not(self) -> Self {
-    # Forward to BigUInt implementation for magnitude operation
-    let result_data = self.data.bit_not()
-    let result_sign = self.sign.not
-    ret Self::signed_from(result_sign, result_data)
-  }
-}
-
-sup BigInt ext std::ops::bit_shl::BitShl {
-  fun bit_shl(self, that: Self) -> Self {
-    # Forward to BigUInt implementation for magnitude operation
-    let result_data = self.data.bit_shl(that.data)
-    ret Self::signed_from(self.sign, result_data)
-  }
-}
-
-sup BigInt ext std::ops::bit_shr::BitShr {
-  fun bit_shr(self, that: Self) -> Self {
-    # Forward to BigUInt implementation for magnitude operation
-    let result_data = self.data.bit_shr(that.data)
-    ret Self::signed_from(self.sign, result_data)
-  }
-}
-
-sup BigInt ext std::ops::add::Add {
-  fun add(self, that: Self) -> Self {
-    # Handle sign cases
-    ret case self.sign == that.sign {
-      let result_data = self.data.add(that.data)
-      Self::signed_from(self.sign, result_data)
-    }
-    else case self.data >= that.data {
-      let result_data = self.data.sub(that.data)
-      Self::signed_from(self.sign, result_data)
-    }
-    else {
-      let result_data = that.data.sub(self.data)
-      Self::signed_from(that.sign, result_data)
-    }
-  }
-}
-
-sup BigInt ext std::ops::sub::Sub {
-  fun sub(self, that: Self) -> Self {
-    # Handle sign cases
-    ret case self.sign != that.sign {
-      let result_data = self.data.add(that.data)
-      Self::signed_from(self.sign, result_data)
-    }
-    else case self.data >= that.data {
-      let result_data = self.data.sub(that.data)
-      Self::signed_from(self.sign, result_data)
-    }
-    else {
-      let result_data = that.data.sub(self.data)
-      Self::signed_from(self.sign.not, result_data)
-    }
-  }
-}
-
-sup BigInt ext std::ops::mul::Mul {
-  fun mul(self, that: Self) -> Self {
-    let result_data = self.data.mul(that.data)
-    let result_sign = self.sign != that.sign
-    ret Self::signed_from(result_sign, result_data)
-  }
-}
-
-sup BigInt ext std::ops::div::Div {
-  fun div(self, that: Self) -> Self {
-    let result_data = self.data.div(that.data)
-    let result_sign = self.sign != that.sign
-    ret Self::signed_from(result_sign, result_data)
-  }
-}
-
-sup BigInt ext std::ops::rem::Rem {
-  fun rem(self, that: Self) -> Self {
-    let result_data = self.data.rem(that.data)
-    ret Self::signed_from(self.sign, result_data)
-  }
-}
-
-sup BigInt ext std::ops::pow::Pow {
-  fun pow(self, that: Self) -> Self {
-    let result_sign = case that.is_even() { true } else { self.sign }
-    let result_data = self.data.pow(that.data)
-    ret Self::signed_from(result_sign, result_data)
-  }
-}
-
-sup BigInt ext std::ops::bit_and::BitAndAssign {
-  fun bit_and_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().bit_and(that)
-    self.sign = result.sign
-    self.data = result.data
-  }
-}
-
-sup BigInt ext std::ops::bit_ior::BitIorAssign {
-  fun bit_ior_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().bit_ior(that)
-    self.sign = result.sign
-    self.data = result.data
-  }
-}
-
-sup BigInt ext std::ops::bit_xor::BitXorAssign {
-  fun bit_xor_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().bit_xor(that)
-    self.sign = result.sign
-    self.data = result.data
-  }
-}
-
-sup BigInt ext std::ops::bit_shl::BitShlAssign {
-  fun bit_shl_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().bit_shl(that)
-    self.sign = result.sign
-    self.data = result.data
-  }
-}
-
-sup BigInt ext std::ops::bit_shr::BitShrAssign {
-  fun bit_shr_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().bit_shr(that)
-    self.sign = result.sign
-    self.data = result.data
-  }
-}
-
-sup BigInt ext std::ops::add::AddAssign {
+sup BigInt ext AddAssign {
   fun add_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().add(that)
-    self.sign = result.sign
-    self.data = result.data
+    # Same signs add magnitudes; different signs subtract the smaller from the
+    # larger, which lends its sign.
+    case self.negative == that.negative {
+      self.magnitude.add_assign(that.magnitude)
+      ret
+    }
+    case self.magnitude.ord(&that.magnitude) >= 0_s32 {
+      self.magnitude.sub_assign(that.magnitude)
+    }
+    else {
+      let mut larger = that.magnitude
+      larger.sub_assign(self.magnitude.take())
+      self.magnitude = larger
+      self.negative = that.negative
+    }
+    self.negative = self.negative and self.magnitude.is_zero().not
   }
 }
 
-sup BigInt ext std::ops::sub::SubAssign {
+sup BigInt ext SubAssign {
   fun sub_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().sub(that)
-    self.sign = result.sign
-    self.data = result.data
+    self.add_assign(that.neg())
   }
 }
 
-sup BigInt ext std::ops::mul::MulAssign {
+sup BigInt ext MulAssign {
   fun mul_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().mul(that)
-    self.sign = result.sign
-    self.data = result.data
+    self.negative = self.negative != that.negative
+    self.magnitude.mul_assign(that.magnitude)
+    self.negative = self.negative and self.magnitude.is_zero().not
   }
 }
 
-sup BigInt ext std::ops::div::DivAssign {
+sup BigInt ext DivAssign {
   fun div_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().div(that)
-    self.sign = result.sign
-    self.data = result.data
+    let (q, _) = self.take().div_rem(that)
+    self.negative = q.negative
+    self.magnitude = q.magnitude
   }
 }
 
-sup BigInt ext std::ops::rem::RemAssign {
+sup BigInt ext RemAssign {
   fun rem_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().rem(that)
-    self.sign = result.sign
-    self.data = result.data
+    let (_, r) = self.take().div_rem(that)
+    self.negative = r.negative
+    self.magnitude = r.magnitude
   }
 }
 
-sup BigInt ext std::ops::pow::PowAssign {
-  fun pow_assign(&mut self, that: Self) -> Void {
-    let result = self.clone().pow(that)
-    self.sign = result.sign
-    self.data = result.data
+sup BigInt ext PowAssign[U32] {
+  fun pow_assign(&mut self, that: U32) -> Void {
+    self.negative = self.negative and (that & 1_u32) == 1_u32
+    self.magnitude.pow_assign(that)
+  }
+}
+
+sup BigInt {
+  !package
+  fun to_twos(&self, limbs: USize) -> Vec[U32] {
+    # The low `limbs` limbs of this value's two's complement form: the
+    # magnitude for a non-negative value, `!(magnitude - 1)` for a negative one
+    # (with the sign extending through every limb above).
+    let mut source = self.magnitude.clone()
+    case self.negative { source.sub_assign(BigUInt::one()) }
+    let mut out = source.data
+    out.resize(limbs, 0_u32)
+    case self.negative {
+      loop i in Range::between(0_uz, limbs) { out[mut i]@ = out[i]@ ^ 0xffffffff_u32 }
+    }
+    ret out
+  }
+
+  !package
+  fun from_twos(limbs: Vec[U32]) -> Self {
+    # The value a two's complement limb vector holds, its top bit the sign.
+    let top = limbs.len() - 1_uz
+    let negative = (limbs[top]@ >> 31_u32) == 1_u32
+    let mut bits = limbs
+    case negative {
+      loop i in Range::between(0_uz, bits.len()) { bits[mut i]@ = bits[i]@ ^ 0xffffffff_u32 }
+    }
+    let mut magnitude = BigUInt(data=bits)
+    magnitude.trim()
+    case negative { magnitude.add_assign(BigUInt::one()) }
+    ret BigInt::signed(negative, magnitude)
+  }
+
+  !package
+  fun twos_width(&self, that: &Self) -> USize {
+    # Enough limbs for both values with a sign bit to spare.
+    ret self.magnitude.data.len().max(that.magnitude.data.len()) + 1_uz
+  }
+}
+
+sup BigInt ext BitAndAssign {
+  fun bit_and_assign(&mut self, that: Self) -> Void {
+    let width = self.twos_width(&that)
+    let mut a = self.to_twos(width)
+    let b = that.to_twos(width)
+    loop i in Range::between(0_uz, width) { a[mut i]@ = a[i]@ & b[i]@ }
+    let out = BigInt::from_twos(a)
+    self.negative = out.negative
+    self.magnitude = out.magnitude
+  }
+}
+
+sup BigInt ext BitIorAssign {
+  fun bit_ior_assign(&mut self, that: Self) -> Void {
+    let width = self.twos_width(&that)
+    let mut a = self.to_twos(width)
+    let b = that.to_twos(width)
+    loop i in Range::between(0_uz, width) { a[mut i]@ = a[i]@ | b[i]@ }
+    let out = BigInt::from_twos(a)
+    self.negative = out.negative
+    self.magnitude = out.magnitude
+  }
+}
+
+sup BigInt ext BitXorAssign {
+  fun bit_xor_assign(&mut self, that: Self) -> Void {
+    let width = self.twos_width(&that)
+    let mut a = self.to_twos(width)
+    let b = that.to_twos(width)
+    loop i in Range::between(0_uz, width) { a[mut i]@ = a[i]@ ^ b[i]@ }
+    let out = BigInt::from_twos(a)
+    self.negative = out.negative
+    self.magnitude = out.magnitude
+  }
+}
+
+sup BigInt ext BitShlAssign[USize] {
+  fun bit_shl_assign(&mut self, that: USize) -> Void {
+    # `x * 2^that`, so the magnitude shifts and the sign stays.
+    self.magnitude.bit_shl_assign(that)
+  }
+}
+
+sup BigInt ext BitShrAssign[USize] {
+  fun bit_shr_assign(&mut self, that: USize) -> Void {
+    # `floor(x / 2^that)`: the magnitude shifts for a non-negative value; a
+    # negative one is `-((|x| - 1) >> that) - 1`, rounding down, not to zero.
+    case self.negative.not {
+      self.magnitude.bit_shr_assign(that)
+      ret
+    }
+    self.magnitude.sub_assign(BigUInt::one())
+    self.magnitude.bit_shr_assign(that)
+    self.magnitude.add_assign(BigUInt::one())
+  }
+}
+
+sup BigInt ext BitNot {
+  fun bit_not(self) -> Self {
+    # `!x` is `-x - 1`.
+    let mut out = self.neg()
+    out.sub_assign(BigInt::one())
+    ret out
+  }
+}
+
+sup BigInt ext Neg {
+  fun neg(self) -> Self {
+    ret BigInt::signed(self.negative.not, self.magnitude)
+  }
+}
+
+sup BigInt ext Add {
+  fun add(mut self, that: Self) -> Self {
+    self += that
+    ret self
+  }
+}
+
+sup BigInt ext Sub {
+  fun sub(mut self, that: Self) -> Self {
+    self -= that
+    ret self
+  }
+}
+
+sup BigInt ext Mul {
+  fun mul(mut self, that: Self) -> Self {
+    self *= that
+    ret self
+  }
+}
+
+sup BigInt ext Div {
+  fun div(self, that: Self) -> Self {
+    let (q, _) = self.div_rem(that)
+    ret q
+  }
+}
+
+sup BigInt ext Rem {
+  fun rem(self, that: Self) -> Self {
+    let (_, r) = self.div_rem(that)
+    ret r
+  }
+}
+
+sup BigInt ext Pow[U32] {
+  fun pow(mut self, that: U32) -> Self {
+    # Negative only for a negative base and an odd exponent.
+    self **= that
+    ret self
+  }
+}
+
+sup BigInt ext BitAnd {
+  fun bit_and(mut self, that: Self) -> Self {
+    self &= that
+    ret self
+  }
+}
+
+sup BigInt ext BitIor {
+  fun bit_ior(mut self, that: Self) -> Self {
+    self |= that
+    ret self
+  }
+}
+
+sup BigInt ext BitXor {
+  fun bit_xor(mut self, that: Self) -> Self {
+    self ^= that
+    ret self
+  }
+}
+
+sup BigInt ext BitShl[USize] {
+  fun bit_shl(mut self, that: USize) -> Self {
+    self <<= that
+    ret self
+  }
+}
+
+sup BigInt ext BitShr[USize] {
+  fun bit_shr(mut self, that: USize) -> Self {
+    self >>= that
+    ret self
   }
 }
 
 sup BigInt ext Eq {
   fun eq(&self, that: &Self) -> Bool {
-    ret self.sign == that.sign and self.data.eq(&that.data)
-  }
-
-  fun ne(&self, that: &Self) -> Bool {
-    ret self.sign != that.sign or self.data.ne(&that.data)
+    ret self.negative == that.negative and self.magnitude == that.magnitude
   }
 }
 
 sup BigInt ext Ord {
   fun ord(&self, that: &Self) -> S32 {
-    # Differing signs settle it outright: the negative one is the smaller.
-    # @let that: The value to compare against.
-    # @ret: A negative, zero or positive `S32` as `self` is below, equal to or above `that`.
-
-    case self.sign != that.sign {
-      ret case self.sign { -1_s32 } else { 1_s32 }
+    # Differing signs settle it; otherwise the magnitudes, reversed for two
+    # negatives.
+    case self.negative != that.negative {
+      ret case self.negative { -1_s32 } else { 1_s32 }
     }
-
-    let by_magnitude = self.data.ord(&that.data)
-    ret case self.sign { 0_s32 - by_magnitude } else { by_magnitude }
+    let by_magnitude = self.magnitude.ord(&that.magnitude)
+    ret case self.negative { 0_s32 - by_magnitude } else { by_magnitude }
   }
 }
-

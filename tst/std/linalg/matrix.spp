@@ -1,0 +1,741 @@
+# Coverage for "std::linalg::matrix": construction, the strided views (rows, columns, blocks, diagonals and
+# transpositions, read and written through), and the field operations over real and complex elements.
+
+use std::bignum::bigdec::BigDec
+use std::bignum::bigint::BigInt
+use std::complex::Complex
+use std::linalg::matrix::Givens
+use std::linalg::matrix::Matrix
+use std::linalg::matrix::MatrixView
+use std::linalg::matrix::ModifiedGivens
+use std::linalg::matrix::Vector
+
+fun m23() -> Matrix[S32, 2_uz, 3_uz] {
+  # [[1, 2, 3],
+  #  [4, 5, 6]]
+  ret Matrix[S32, 2_uz, 3_uz]::from_rows([[1_s32, 2_s32, 3_s32], [4_s32, 5_s32, 6_s32]])
+}
+
+!test(group="std/linalg/matrix")
+fun test_index_reads_row_major() -> Void {
+  let a = m23()
+  std::debug::assert(a[(0_uz, 0_uz)]@ == 1_s32, "(0, 0)")
+  std::debug::assert(a[(0_uz, 2_uz)]@ == 3_s32, "(0, 2)")
+  std::debug::assert(a[(1_uz, 0_uz)]@ == 4_s32, "(1, 0) is the next row")
+  std::debug::assert(a[(1_uz, 2_uz)]@ == 6_s32, "(1, 2)")
+}
+
+!test(group="std/linalg/matrix")
+fun test_index_writes_through() -> Void {
+  let mut a = m23()
+  a[mut (1_uz, 1_uz)]@ = 50_s32
+  std::debug::assert(a[(1_uz, 1_uz)]@ == 50_s32, "the write landed")
+  std::debug::assert(a[(0_uz, 1_uz)]@ == 2_s32, "and nowhere else")
+}
+
+!test(group="std/linalg/matrix")
+fun test_one_is_the_identity() -> Void {
+  let id = Matrix[S32, 3_uz, 3_uz]::one()
+  std::debug::assert(id == Matrix[S32, 3_uz, 3_uz]::identity(), "one is the identity")
+  std::debug::assert(id.is_one(), "and is_one says so")
+  std::debug::assert(id[(1_uz, 1_uz)]@ == 1_s32 and id[(0_uz, 1_uz)]@ == 0_s32, "ones on the diagonal only")
+  let ones = Matrix[S32, 3_uz, 3_uz]::new_filled(1_s32)
+  std::debug::assert(ones.is_one().not, "all ones is not the identity")
+  std::debug::assert(ones[(2_uz, 0_uz)]@ == 1_s32, "filled fills every element")
+}
+
+!test(group="std/linalg/matrix")
+fun test_a_matrix_of_copy_elements_is_copy() -> Void {
+  let a = m23()
+  let b = a
+  std::debug::assert(a == b, "a is still usable after b = a")
+}
+
+!test(group="std/linalg/matrix")
+fun test_row_and_column_views() -> Void {
+  let a = m23()
+  let row = a.row_ref(1_uz)
+  std::debug::assert(row[(0_uz, 0_uz)]@ == 4_s32 and row[(0_uz, 2_uz)]@ == 6_s32, "row 1")
+  let col = a.col_ref(2_uz)
+  std::debug::assert(col[(0_uz, 0_uz)]@ == 3_s32 and col[(1_uz, 0_uz)]@ == 6_s32, "column 2, strided")
+}
+
+!test(group="std/linalg/matrix")
+fun test_writes_through_a_column_view() -> Void {
+  let mut a = m23()
+  let mut col = a.col_mut(1_uz)
+  col[mut (1_uz, 0_uz)]@ = 0_s32
+  std::debug::assert(a[(1_uz, 1_uz)]@ == 0_s32, "the column's second element is (1, 1)")
+}
+
+!test(group="std/linalg/matrix")
+fun test_block_and_diagonal_views() -> Void {
+  let a = Matrix[S32, 3_uz, 3_uz]::from_rows([[1_s32, 2_s32, 3_s32], [4_s32, 5_s32, 6_s32], [7_s32, 8_s32, 9_s32]])
+  let block = a.block_ref[2_uz, 2_uz](1_uz, 1_uz)
+  std::debug::assert(block[(0_uz, 0_uz)]@ == 5_s32 and block[(1_uz, 1_uz)]@ == 9_s32, "the bottom-right 2x2")
+  let diag = a.diagonal_ref()
+  std::debug::assert(diag[(0_uz, 0_uz)]@ == 1_s32 and diag[(1_uz, 0_uz)]@ == 5_s32 and diag[(2_uz, 0_uz)]@ == 9_s32, "1, 5, 9")
+}
+
+!test(group="std/linalg/matrix")
+fun test_transposition() -> Void {
+  let a = m23()
+  let t = a.transposed_ref()
+  std::debug::assert(t[(2_uz, 1_uz)]@ == 6_s32 and t[(1_uz, 0_uz)]@ == 2_s32, "a view with the strides swapped")
+  let expected = Matrix[S32, 3_uz, 2_uz]::from_rows([[1_s32, 4_s32], [2_s32, 5_s32], [3_s32, 6_s32]])
+  std::debug::assert(a.transpose() == expected, "transpose copies the view")
+  std::debug::assert(m23().into_transposed() == expected, "into_transposed moves")
+  std::debug::assert(Matrix[S32, 2_uz, 3_uz]::from_cols([[1_s32, 4_s32], [2_s32, 5_s32], [3_s32, 6_s32]]) == m23(), "from_cols")
+}
+
+!test(group="std/linalg/matrix")
+fun test_a_block_of_a_transposition() -> Void {
+  # Views of views compose: the strides carry through.
+  let a = m23()
+  let t = a.transposed_ref()
+  let block = t.block_ref[2_uz, 1_uz](1_uz, 1_uz)
+  std::debug::assert(block[(0_uz, 0_uz)]@ == 5_s32 and block[(1_uz, 0_uz)]@ == 6_s32, "rows 1-2 of column 1 of the transpose")
+}
+
+!test(group="std/linalg/matrix")
+fun test_norms_over_reals() -> Void {
+  let a = Matrix[F64, 2_uz, 2_uz]::from_rows([[3.0_f64, 0.0_f64], [0.0_f64, 4.0_f64]])
+  std::debug::assert(a.squared_norm() == 25.0_f64, "the sum of squares")
+  std::debug::assert(a.norm() == 5.0_f64, "the Frobenius norm")
+  std::debug::assert(a.adjoint() == a.transpose(), "a real adjoint is the transpose")
+}
+
+!test(group="std/linalg/matrix")
+fun test_adjoint_over_complex() -> Void {
+  let z = Complex[F64](re=1.0_f64, im=2.0_f64)
+  let w = Complex[F64](re=3.0_f64, im=-4.0_f64)
+  let a = Matrix[Complex[F64], 1_uz, 2_uz]::from_rows([[z, w]])
+  let adj = a.adjoint()
+  std::debug::assert(adj[(0_uz, 0_uz)]@ == z.conj() and adj[(1_uz, 0_uz)]@ == w.conj(), "conjugated and transposed")
+  # |1 + 2i|^2 + |3 - 4i|^2 = 5 + 25.
+  std::debug::assert(a.squared_norm() == 30.0_f64, "the norm is real")
+}
+
+fun m22(a: S32, b: S32, c: S32, d: S32) -> Matrix[S32, 2_uz, 2_uz] {
+  ret Matrix[S32, 2_uz, 2_uz]::from_rows([[a, b], [c, d]])
+}
+
+!test(group="std/linalg/matrix")
+fun test_from_fn_and_from_diagonal() -> Void {
+  let a = Matrix[S32, 2_uz, 3_uz]::from_fn(|i: USize, j: USize| S32::from(i * 3_uz + j + 1_uz))
+  std::debug::assert(a == m23(), "element (i, j) is f(i, j)")
+  let d = Matrix[S32, 3_uz, 3_uz]::from_diagonal([1_s32, 2_s32, 3_s32])
+  std::debug::assert(d[(1_uz, 1_uz)]@ == 2_s32 and d[(2_uz, 2_uz)]@ == 3_s32 and d[(0_uz, 2_uz)]@ == 0_s32, "the diagonal, zeros elsewhere")
+}
+
+!test(group="std/linalg/matrix")
+fun test_operators() -> Void {
+  let a = m22(1_s32, 2_s32, 3_s32, 4_s32)
+  let b = m22(10_s32, 20_s32, 30_s32, 40_s32)
+  std::debug::assert(a + b == m22(11_s32, 22_s32, 33_s32, 44_s32), "+")
+  std::debug::assert(b - a == m22(9_s32, 18_s32, 27_s32, 36_s32), "-")
+  std::debug::assert(a.neg() == m22(-1_s32, -2_s32, -3_s32, -4_s32), "unary -")
+  std::debug::assert(a * 3_s32 == m22(3_s32, 6_s32, 9_s32, 12_s32), "* a scalar")
+  std::debug::assert(b / 10_s32 == a, "/ a scalar")
+}
+
+!test(group="std/linalg/matrix")
+fun test_assign_operators() -> Void {
+  let mut a = m22(1_s32, 2_s32, 3_s32, 4_s32)
+  a += m22(1_s32, 1_s32, 1_s32, 1_s32)
+  std::debug::assert(a == m22(2_s32, 3_s32, 4_s32, 5_s32), "+=")
+  a -= m22(1_s32, 1_s32, 1_s32, 1_s32)
+  std::debug::assert(a == m22(1_s32, 2_s32, 3_s32, 4_s32), "-=")
+  a *= 2_s32
+  std::debug::assert(a == m22(2_s32, 4_s32, 6_s32, 8_s32), "*=")
+  a /= 2_s32
+  std::debug::assert(a == m22(1_s32, 2_s32, 3_s32, 4_s32), "/=")
+}
+
+!test(group="std/linalg/matrix")
+fun test_cwise() -> Void {
+  let a = m22(1_s32, 5_s32, 3_s32, 8_s32)
+  let b = m22(2_s32, 4_s32, 6_s32, 8_s32)
+  std::debug::assert(a.cwise_mul(&b) == m22(2_s32, 20_s32, 18_s32, 64_s32), "Hadamard product")
+  std::debug::assert(b.cwise_div(&m22(2_s32, 2_s32, 3_s32, 4_s32)) == m22(1_s32, 2_s32, 2_s32, 2_s32), "quotient")
+  std::debug::assert(a.cwise_min(&b) == m22(1_s32, 4_s32, 3_s32, 8_s32), "min")
+  std::debug::assert(a.cwise_max(&b) == m22(2_s32, 5_s32, 6_s32, 8_s32), "max")
+}
+
+!test(group="std/linalg/matrix")
+fun test_map_and_zip_map() -> Void {
+  let a = m23()
+  let doubled = a.map(|x: S32| x * 2_s32)
+  std::debug::assert(doubled[(1_uz, 2_uz)]@ == 12_s32, "map")
+  let as_f64 = a.map(|x: S32| F64::from(x))
+  std::debug::assert(as_f64[(0_uz, 1_uz)]@ == 2.0_f64, "map to another element type")
+  let summed = a.zip_map(&doubled, |x: S32, y: S32| x + y)
+  std::debug::assert(summed[(1_uz, 0_uz)]@ == 12_s32, "zip_map")
+}
+
+!test(group="std/linalg/matrix")
+fun test_in_place_through_a_view() -> Void {
+  let mut a = m23()
+  let mut row = a.row_mut(1_uz)
+  row.map_in_place(|x: S32| x * 10_s32)
+  std::debug::assert(a == Matrix[S32, 2_uz, 3_uz]::from_rows([[1_s32, 2_s32, 3_s32], [40_s32, 50_s32, 60_s32]]), "only row 1")
+
+  # Through a transposition: (i, j) of the view is (j, i) of the matrix.
+  let mut b = m22(1_s32, 2_s32, 3_s32, 4_s32)
+  let mut t = b.transposed_mut()
+  t.zip_in_place(&m22(0_s32, 100_s32, 0_s32, 0_s32), |x: S32, y: S32| x + y)
+  std::debug::assert(b == m22(1_s32, 2_s32, 103_s32, 4_s32), "(0, 1) of the transpose is (1, 0)")
+}
+
+fun near(a: &MatrixView[F64, 3_uz, 1_uz], b: &MatrixView[F64, 3_uz, 1_uz]) -> Bool {
+  let tol = 0.000000000001_f64
+  ret (a[(0_uz, 0_uz)]@ - b[(0_uz, 0_uz)]@).abs() <= tol
+    and (a[(1_uz, 0_uz)]@ - b[(1_uz, 0_uz)]@).abs() <= tol
+    and (a[(2_uz, 0_uz)]@ - b[(2_uz, 0_uz)]@).abs() <= tol
+}
+
+!test(group="std/linalg/matrix")
+fun test_matrix_product() -> Void {
+  # [[1, 2, 3], [4, 5, 6]] * [[7, 8], [9, 10], [11, 12]] = [[58, 64], [139, 154]].
+  let b = Matrix[S32, 3_uz, 2_uz]::from_rows([[7_s32, 8_s32], [9_s32, 10_s32], [11_s32, 12_s32]])
+  std::debug::assert(m23() * b == m22(58_s32, 64_s32, 139_s32, 154_s32), "2x3 * 3x2")
+  std::debug::assert(Matrix[S32, 2_uz, 2_uz]::identity() * m23() == m23(), "I * a is a")
+  std::debug::assert(m23() * Matrix[S32, 3_uz, 3_uz]::identity() == m23(), "a * I is a")
+}
+
+!test(group="std/linalg/matrix")
+fun test_matrix_vector_product() -> Void {
+  # A vector is an n x 1 matrix, so this is the same product (gemv).
+  let x = Vector[S32, 3_uz]::from_rows([[1_s32], [0_s32], [-1_s32]])
+  let y = m23() * x
+  std::debug::assert(y == Vector[S32, 2_uz]::from_rows([[-2_s32], [-2_s32]]), "[1-3, 4-6]")
+}
+
+!test(group="std/linalg/matrix")
+fun test_products_of_views() -> Void {
+  let a = m23()
+  # a^T a, through the transposed view: no copy of a.
+  let t = a.transposed_ref()
+  let ata = t.matmul(&a.view())
+  std::debug::assert(ata == a.transpose() * a, "a^T a")
+  std::debug::assert(ata[(0_uz, 0_uz)]@ == 17_s32 and ata[(2_uz, 2_uz)]@ == 45_s32, "1+16, 9+36")
+  # A product of a row and a column view: a 1x1 matrix, their dot product.
+  let dot = a.row_ref(0_uz).matmul(&a.transpose().col_ref(1_uz))
+  std::debug::assert(dot[(0_uz, 0_uz)]@ == 32_s32, "[1, 2, 3] . [4, 5, 6]")
+}
+
+!test(group="std/linalg/matrix")
+fun test_add_product_and_add_outer() -> Void {
+  let mut c = m22(1_s32, 1_s32, 1_s32, 1_s32)
+  let b = Matrix[S32, 3_uz, 2_uz]::from_rows([[7_s32, 8_s32], [9_s32, 10_s32], [11_s32, 12_s32]])
+  let mut cv = c.view()
+  cv.add_product(2_s32, &m23().view(), &b.view())
+  std::debug::assert(c == m22(117_s32, 129_s32, 279_s32, 309_s32), "c += 2 a b")
+
+  let mut d = Matrix[S32, 2_uz, 3_uz]::zero()
+  let x = Vector[S32, 2_uz]::from_rows([[1_s32], [2_s32]])
+  let y = Vector[S32, 3_uz]::from_rows([[3_s32], [4_s32], [5_s32]])
+  let mut dv = d.view()
+  dv.add_outer(10_s32, &x.view(), &y.view())
+  std::debug::assert(d == Matrix[S32, 2_uz, 3_uz]::from_rows([[30_s32, 40_s32, 50_s32], [60_s32, 80_s32, 100_s32]]), "d += 10 x y^T")
+}
+
+!test(group="std/linalg/matrix")
+fun test_gram_is_a_times_a_transpose() -> Void {
+  let g = m23().gram()
+  std::debug::assert(g == m23() * m23().transpose(), "a a^T")
+  std::debug::assert(g == m22(14_s32, 32_s32, 32_s32, 77_s32), "symmetric")
+}
+
+!test(group="std/linalg/matrix")
+fun test_add_gram_accumulates() -> Void {
+  # SYRK with beta = 1: c += 2 a a^T, on top of a symmetric c.
+  let mut c = m22(1_s32, 2_s32, 2_s32, 3_s32)
+  let mut cv = c.view()
+  cv.add_gram(2_s32, &m23().view())
+  std::debug::assert(c == m22(29_s32, 66_s32, 66_s32, 157_s32), "c += 2 a a^T")
+}
+
+!test(group="std/linalg/matrix")
+fun test_add_scaled_dot_and_scale() -> Void {
+  # AXPY: c += 3 a.
+  let mut c = Matrix[S32, 2_uz, 3_uz]::new_filled(1_s32)
+  let mut cv = c.view()
+  cv.add_scaled(3_s32, &m23().view())
+  std::debug::assert(c == Matrix[S32, 2_uz, 3_uz]::from_rows([[4_s32, 7_s32, 10_s32], [13_s32, 16_s32, 19_s32]]), "c += 3 a")
+
+  # DOT: elementwise products summed, here 1 + 4 + ... + 36.
+  std::debug::assert(m23().view().dot(&m23().view()) == 91_s32, "a . a")
+
+  # SCAL on a row of a larger matrix leaves the other row alone.
+  let mut d = m23()
+  let mut dv = d.view()
+  let mut row = dv.row_view(1_uz)
+  row.scale(10_s32)
+  std::debug::assert(d == Matrix[S32, 2_uz, 3_uz]::from_rows([[1_s32, 2_s32, 3_s32], [40_s32, 50_s32, 60_s32]]), "row 1 scaled")
+  std::debug::assert(m23() * 2_s32 == m23() + m23(), "* by a scalar")
+}
+
+!test(group="std/linalg/matrix")
+fun test_norm_does_not_overflow() -> Void {
+  # Each square is past F64's range, which squared_norm().sqrt() would hit.
+  let big = F64::try_from("3e200").unwrap()
+  let a = Matrix[F64, 1_uz, 2_uz]::from_rows([[big, big * 4.0_f64 / 3.0_f64]])
+  let expected = big * 5.0_f64 / 3.0_f64
+  std::debug::assert((a.norm() - expected).abs() <= expected * 0.000000000001_f64, "3e200, 4e200 -> 5e200")
+  let z = Matrix[Complex[F64], 1_uz, 1_uz]::from_rows([[Complex[F64](re=big, im=big * 4.0_f64 / 3.0_f64)]])
+  std::debug::assert((z.norm() - expected).abs() <= expected * 0.000000000001_f64, "complex 3e200 + 4e200i")
+}
+
+!test(group="std/linalg/matrix")
+fun test_argmax_abs() -> Void {
+  let a = Matrix[F64, 2_uz, 2_uz]::from_rows([[1.0_f64, -7.0_f64], [3.0_f64, 7.0_f64]])
+  let (i, j) = a.argmax_abs()
+  std::debug::assert(i == 0_uz and j == 1_uz, "-7 is the first largest magnitude")
+  let z = Matrix[Complex[F64], 1_uz, 2_uz]::from_rows([[Complex[F64](re=0.0_f64, im=-6.0_f64), Complex[F64](re=3.0_f64, im=4.0_f64)]])
+  let (k, l) = z.argmax_abs()
+  std::debug::assert(k == 0_uz and l == 0_uz, "|-6i| = 6 beats |3 + 4i| = 5")
+}
+
+!test(group="std/linalg/matrix")
+fun test_triangular_solves() -> Void {
+  # The other triangle holds junk: only the named one is read.
+  let l = Matrix[F64, 3_uz, 3_uz]::from_rows([[2.0_f64, 99.0_f64, 99.0_f64], [1.0_f64, 3.0_f64, 99.0_f64], [4.0_f64, -1.0_f64, 5.0_f64]])
+  let b = Vector[F64, 3_uz]::from_rows([[2.0_f64], [7.0_f64], [13.0_f64]])
+  let x = l.solve_lower(&b.view()).unwrap()
+  # x = [1, 2, 11/5]: 2*1 = 2; 1 + 3*2 = 7; 4 - 2 + 5*(11/5) = 13.
+  std::debug::assert(near(&x.view(), &Vector[F64, 3_uz]::from_rows([[1.0_f64], [2.0_f64], [2.2_f64]]).view()), "forward substitution")
+
+  let u = l.transpose()
+  let y = u.solve_upper(&b.view()).unwrap()
+  # u = [[2, 1, 4], [., 3, -1], [., ., 5]]: y3 = 13/5, y2 = (7 + 13/5)/3, y1 = (2 - y2 - 4 y3)/2.
+  let y3 = 2.6_f64
+  let y2 = (7.0_f64 + y3) / 3.0_f64
+  let y1 = (2.0_f64 - y2 - 4.0_f64 * y3) / 2.0_f64
+  std::debug::assert(near(&y.view(), &Vector[F64, 3_uz]::from_rows([[y1], [y2], [y3]]).view()), "back substitution")
+
+  let singular = Matrix[F64, 2_uz, 2_uz]::from_rows([[1.0_f64, 0.0_f64], [1.0_f64, 0.0_f64]])
+  std::debug::assert(singular.solve_lower(&Vector[F64, 2_uz]::from_rows([[1.0_f64], [1.0_f64]]).view()).is_none(), "a zero on the diagonal")
+}
+
+!test(group="std/linalg/matrix")
+fun test_products_without_explicit_views() -> Void {
+  # As user code writes them: no `view()` (it is `!package`), the matrices
+  # forwarding to their views.
+  let mut c = m22(1_s32, 1_s32, 1_s32, 1_s32)
+  let b = Matrix[S32, 3_uz, 2_uz]::from_rows([[7_s32, 8_s32], [9_s32, 10_s32], [11_s32, 12_s32]])
+  c.add_product(2_s32, &m23(), &b)
+  std::debug::assert(c == m22(117_s32, 129_s32, 279_s32, 309_s32), "c += 2 a b")
+  std::debug::assert(m23().matmul(&b) == m23() * b, "matmul of two matrices")
+}
+
+!test(group="std/linalg/matrix")
+fun test_sum_product_trace() -> Void {
+  std::debug::assert(m23().sum() == 21_s32, "1 + ... + 6")
+  std::debug::assert(m23().product() == 720_s32, "6!")
+  std::debug::assert(m22(1_s32, 2_s32, 3_s32, 4_s32).trace() == 5_s32, "1 + 4")
+  std::debug::assert(m23().row_ref(1_uz).sum() == 15_s32, "of a row view")
+  std::debug::assert(m23().col_ref(0_uz).sum() == 5_s32, "of a column view")
+}
+
+!test(group="std/linalg/matrix")
+fun test_min_max_and_their_places() -> Void {
+  let a = Matrix[S32, 2_uz, 3_uz]::from_rows([[4_s32, -2_s32, 9_s32], [9_s32, 0_s32, -2_s32]])
+  std::debug::assert(a.min() == -2_s32 and a.max() == 9_s32, "min and max")
+  let (i, j) = a.argmin()
+  std::debug::assert(i == 0_uz and j == 1_uz, "the first -2 in row-major order")
+  let (k, l) = a.argmax()
+  std::debug::assert(k == 0_uz and l == 2_uz, "the first 9")
+}
+
+!test(group="std/linalg/matrix")
+fun test_count_all_any() -> Void {
+  let a = m23()
+  std::debug::assert(a.count(|x: S32| x % 2_s32 == 0_s32) == 3_uz, "three evens")
+  std::debug::assert(a.all(|x: S32| x > 0_s32), "all positive")
+  std::debug::assert(a.any(|x: S32| x > 5_s32), "a 6")
+  std::debug::assert(a.any(|x: S32| x > 6_s32).not, "nothing past 6")
+}
+
+!test(group="std/linalg/matrix")
+fun test_float_reductions() -> Void {
+  let a = Matrix[F64, 2_uz, 2_uz]::from_rows([[1.0_f64, -2.0_f64], [3.0_f64, -4.0_f64]])
+  std::debug::assert(a.mean() == -0.5_f64, "-2 / 4")
+  std::debug::assert(a.l1_norm() == 10.0_f64, "1 + 2 + 3 + 4")
+  std::debug::assert(a.linf_norm() == 4.0_f64, "the largest magnitude")
+  let z = Matrix[Complex[F64], 1_uz, 2_uz]::from_rows([[Complex[F64](re=3.0_f64, im=4.0_f64), Complex[F64](re=0.0_f64, im=-1.0_f64)]])
+  std::debug::assert(z.l1_norm() == 6.0_f64 and z.linf_norm() == 5.0_f64, "complex magnitudes 5 and 1")
+  # ASUM: |3| + |4| + |0| + |-1|, against l1_norm's 5 + 1.
+  std::debug::assert(z.abs_sum() == 8.0_f64 and a.abs_sum() == a.l1_norm(), "abs_sum")
+  std::debug::assert(z.mean() == Complex[F64](re=1.5_f64, im=1.5_f64), "complex mean")
+}
+
+!test(group="std/linalg/matrix")
+fun test_swaps_and_reversals() -> Void {
+  let mut a = Matrix[S32, 3_uz, 3_uz]::from_rows([[1_s32, 2_s32, 3_s32], [4_s32, 5_s32, 6_s32], [7_s32, 8_s32, 9_s32]])
+  a.swap_rows(0_uz, 2_uz)
+  std::debug::assert(a == Matrix[S32, 3_uz, 3_uz]::from_rows([[7_s32, 8_s32, 9_s32], [4_s32, 5_s32, 6_s32], [1_s32, 2_s32, 3_s32]]), "swap_rows")
+  a.swap_cols(0_uz, 1_uz)
+  std::debug::assert(a[(0_uz, 0_uz)]@ == 8_s32 and a[(0_uz, 1_uz)]@ == 7_s32, "swap_cols")
+  a.reverse_rows()
+  a.reverse_cols()
+  std::debug::assert(a == Matrix[S32, 3_uz, 3_uz]::from_rows([[3_s32, 1_s32, 2_s32], [6_s32, 4_s32, 5_s32], [9_s32, 7_s32, 8_s32]]), "both reversals")
+  a.transpose_in_place()
+  std::debug::assert(a == Matrix[S32, 3_uz, 3_uz]::from_rows([[3_s32, 6_s32, 9_s32], [1_s32, 4_s32, 7_s32], [2_s32, 5_s32, 8_s32]]), "transpose_in_place")
+}
+
+!test(group="std/linalg/matrix")
+fun test_swaps_move_owned_elements() -> Void {
+  # Not `Copy`: each element is moved through its pointer, never dropped.
+  let mut a = Matrix[Str, 2_uz, 2_uz]::from_rows([[Str::from("a"), Str::from("b")], [Str::from("c"), Str::from("d")]])
+  a.swap_rows(0_uz, 1_uz)
+  a.transpose_in_place()
+  std::debug::assert(a[(0_uz, 0_uz)]@ == "c" and a[(0_uz, 1_uz)]@ == "a" and a[(1_uz, 0_uz)]@ == "d", "moved, intact")
+}
+
+!test(group="std/linalg/matrix")
+fun test_triangles() -> Void {
+  let a = Matrix[S32, 3_uz, 3_uz]::from_rows([[1_s32, 2_s32, 3_s32], [4_s32, 5_s32, 6_s32], [7_s32, 8_s32, 9_s32]])
+  std::debug::assert(a.upper() == Matrix[S32, 3_uz, 3_uz]::from_rows([[1_s32, 2_s32, 3_s32], [0_s32, 5_s32, 6_s32], [0_s32, 0_s32, 9_s32]]), "upper")
+  std::debug::assert(a.lower() == Matrix[S32, 3_uz, 3_uz]::from_rows([[1_s32, 0_s32, 0_s32], [4_s32, 5_s32, 0_s32], [7_s32, 8_s32, 9_s32]]), "lower")
+  std::debug::assert(a.upper() + a.lower() - Matrix[S32, 3_uz, 3_uz]::from_diagonal([1_s32, 5_s32, 9_s32]) == a, "they cover a once")
+}
+
+!test(group="std/linalg/matrix")
+fun test_reshape_and_stacking() -> Void {
+  let r = m23().reshape[3_uz, 2_uz]()
+  std::debug::assert(r == Matrix[S32, 3_uz, 2_uz]::from_rows([[1_s32, 2_s32], [3_s32, 4_s32], [5_s32, 6_s32]]), "row-major order kept")
+  let v = m22(1_s32, 2_s32, 3_s32, 4_s32).vstack(Matrix[S32, 1_uz, 2_uz]::from_rows([[5_s32, 6_s32]]))
+  std::debug::assert(v == Matrix[S32, 3_uz, 2_uz]::from_rows([[1_s32, 2_s32], [3_s32, 4_s32], [5_s32, 6_s32]]), "vstack")
+  let h = m22(1_s32, 2_s32, 4_s32, 5_s32).hstack(Vector[S32, 2_uz]::from_rows([[3_s32], [6_s32]]))
+  std::debug::assert(h == m23(), "hstack")
+}
+
+fun expect_text(actual: Str, expected: &StrView, msg: &StrView) -> Void {
+  std::debug::assert(actual.starts_with(&expected) and actual.len() == expected.len(), msg)
+}
+
+!test(group="std/linalg/matrix")
+fun test_is_symmetric_and_is_hermitian() -> Void {
+  std::debug::assert(m22(1_s32, 2_s32, 2_s32, 3_s32).is_symmetric(), "symmetric")
+  std::debug::assert(m22(1_s32, 2_s32, 5_s32, 3_s32).is_symmetric().not, "not")
+  std::debug::assert(m23().gram().is_symmetric(), "a gram matrix is")
+  let i = Complex[F64]::i()
+  let two = Complex[F64]::from(2.0_f64)
+  let h = Matrix[Complex[F64], 2_uz, 2_uz]::from_rows([[two, i], [i.conj(), two]])
+  std::debug::assert(h.is_hermitian(), "[[2, i], [-i, 2]]")
+  std::debug::assert(h.is_symmetric().not, "but not symmetric")
+}
+
+!test(group="std/linalg/matrix")
+fun test_approximate_comparison() -> Void {
+  let a = Matrix[F64, 2_uz, 2_uz]::from_rows([[1.0_f64, 2.0_f64], [3.0_f64, 4.0_f64]])
+  let b = a + Matrix[F64, 2_uz, 2_uz]::new_filled(0.000000001_f64)
+  std::debug::assert(a.is_approx(&b, 0.000001_f64), "within a relative 1e-6")
+  std::debug::assert(a.is_approx(&b, 0.0000000000001_f64).not, "not within 1e-13")
+  let tiny = Matrix[F64, 2_uz, 2_uz]::new_filled(0.000000001_f64)
+  std::debug::assert(tiny.is_approx(&Matrix[F64, 2_uz, 2_uz]::zero(), 0.001_f64).not, "relative: nothing is approximately zero")
+  std::debug::assert(tiny.is_zero_approx(0.001_f64), "absolute")
+  std::debug::assert((Matrix[F64, 2_uz, 2_uz]::identity() + tiny).is_identity(0.000001_f64), "near the identity")
+  std::debug::assert(a.is_identity(0.5_f64).not, "far from it")
+}
+
+!test(group="std/linalg/matrix")
+fun test_cast() -> Void {
+  let z = Matrix[F64, 1_uz, 2_uz]::from_rows([[1.5_f64, -2.0_f64]]).cast[Complex[F64]]()
+  std::debug::assert(z[(0_uz, 1_uz)]@ == Complex[F64](re=-2.0_f64, im=0.0_f64), "F64 to Complex[F64]")
+  # Todo: between number types (`cast[F64]()` of an `S32` matrix, F64 to F32) once `U: From[T]` is satisfied by a
+  #  `From` block whose source width is its own parameter (`SizedFloatingPoint[w] ext From[SizedIntegerSigned[that_w]]`):
+  #  E78 today, though `F64::from(3_s32)` resolves (spp next-steps N18.5).
+}
+
+!test(group="std/linalg/matrix")
+fun test_format_is_an_aligned_grid() -> Void {
+  let a = Matrix[S32, 2_uz, 3_uz]::from_rows([[1_s32, -20_s32, 3_s32], [400_s32, 5_s32, 6_s32]])
+  expect_text(std::format::format("{}", a), "[[  1, -20, 3],\n [400,   5, 6]]", "each column as wide as its widest")
+  expect_text(std::format::format("{:4}", m22(1_s32, 2_s32, 3_s32, 4_s32)), "[[   1,    2],\n [   3,    4]]", "the width is a minimum per column")
+  expect_text(std::format::format("{:.1}", Matrix[F64, 1_uz, 2_uz]::from_rows([[1.0_f64, 2.25_f64]])), "[[1.0, 2.3]]", "precision applies to each element")
+}
+
+# ---- Complex elements ----------------------------------------------------------------------------------------------
+
+fun cz(re: F64, im: F64) -> Complex[F64] {
+  ret Complex[F64](re, im)
+}
+
+fun cm22(a: Complex[F64], b: Complex[F64], c: Complex[F64], d: Complex[F64]) -> Matrix[Complex[F64], 2_uz, 2_uz] {
+  ret Matrix[Complex[F64], 2_uz, 2_uz]::from_rows([[a, b], [c, d]])
+}
+
+!test(group="std/linalg/matrix")
+fun test_complex_arithmetic() -> Void {
+  let a = cm22(cz(1.0_f64, 1.0_f64), cz(0.0_f64, 2.0_f64), cz(3.0_f64, 0.0_f64), cz(-1.0_f64, -1.0_f64))
+  let b = cm22(cz(1.0_f64, -1.0_f64), cz(1.0_f64, 0.0_f64), cz(0.0_f64, 1.0_f64), cz(2.0_f64, 2.0_f64))
+  std::debug::assert(a + b == cm22(cz(2.0_f64, 0.0_f64), cz(1.0_f64, 2.0_f64), cz(3.0_f64, 1.0_f64), cz(1.0_f64, 1.0_f64)), "+")
+  std::debug::assert(a - a == Matrix[Complex[F64], 2_uz, 2_uz]::zero(), "a - a is zero")
+  std::debug::assert(a.neg()[(1_uz, 0_uz)]@ == cz(-3.0_f64, 0.0_f64), "unary -")
+  # A complex scalar multiplies each element: (1 + i) i = -1 + i.
+  std::debug::assert((a * Complex[F64]::i())[(0_uz, 0_uz)]@ == cz(-1.0_f64, 1.0_f64), "* a complex scalar")
+  std::debug::assert(a.sum() == cz(3.0_f64, 2.0_f64) and a.trace() == cz(0.0_f64, 0.0_f64), "sum and trace")
+}
+
+!test(group="std/linalg/matrix")
+fun test_complex_products() -> Void {
+  # i * i = -1: the product multiplies complex elements, not their parts.
+  let i = Matrix[Complex[F64], 1_uz, 1_uz]::from_rows([[Complex[F64]::i()]])
+  std::debug::assert(i * i == Matrix[Complex[F64], 1_uz, 1_uz]::from_rows([[cz(-1.0_f64, 0.0_f64)]]), "[[i]] [[i]]")
+  let a = cm22(cz(1.0_f64, 1.0_f64), cz(0.0_f64, 2.0_f64), cz(3.0_f64, 0.0_f64), cz(-1.0_f64, -1.0_f64))
+  let id = Matrix[Complex[F64], 2_uz, 2_uz]::identity()
+  std::debug::assert(id * a == a and a * id == a, "the identity")
+  # [[1+i, 2i], [3, -1-i]] * [[1], [i]] = [[1 + i - 2], [3 - i + 1]].
+  let x = Matrix[Complex[F64], 2_uz, 1_uz]::from_rows([[cz(1.0_f64, 0.0_f64)], [cz(0.0_f64, 1.0_f64)]])
+  std::debug::assert(a * x == Matrix[Complex[F64], 2_uz, 1_uz]::from_rows([[cz(-1.0_f64, 1.0_f64)], [cz(4.0_f64, -1.0_f64)]]), "matrix-vector")
+  # A A^H is Hermitian.
+  std::debug::assert((a * a.adjoint()).is_hermitian(), "A A^H")
+}
+
+!test(group="std/linalg/matrix")
+fun test_complex_triangular_solve() -> Void {
+  let l = cm22(cz(2.0_f64, 0.0_f64), cz(0.0_f64, 0.0_f64), cz(0.0_f64, 1.0_f64), cz(1.0_f64, 1.0_f64))
+  let b = Matrix[Complex[F64], 2_uz, 1_uz]::from_rows([[cz(2.0_f64, 2.0_f64)], [cz(0.0_f64, 3.0_f64)]])
+  let x = l.solve_lower(&b).unwrap()
+  std::debug::assert((l * x).is_approx(&b, 0.000000001_f64), "L x is b")
+}
+
+!test(group="std/linalg/matrix")
+fun test_complex_norms_and_approximation() -> Void {
+  # |3 + 4i|^2 + |i|^2 = 26.
+  let a = Matrix[Complex[F64], 1_uz, 2_uz]::from_rows([[cz(3.0_f64, 4.0_f64), Complex[F64]::i()]])
+  std::debug::assert(a.squared_norm() == 26.0_f64, "squared norm")
+  std::debug::assert((a.norm() - 5.0990195135927845_f64).abs() <= 0.000000000001_f64, "norm")
+  let nudged = a + Matrix[Complex[F64], 1_uz, 2_uz]::new_filled(cz(0.0_f64, 0.000000001_f64))
+  std::debug::assert(a.is_approx(&nudged, 0.000001_f64), "approximately equal")
+  std::debug::assert(a.is_approx(&nudged, 0.0000000000001_f64).not, "but not exactly")
+  std::debug::assert((Matrix[Complex[F64], 2_uz, 2_uz]::identity() + Matrix[Complex[F64], 2_uz, 2_uz]::new_filled(cz(0.0_f64, 0.000000001_f64))).is_identity(0.000001_f64), "near the identity")
+  std::debug::assert(Matrix[Complex[F64], 2_uz, 2_uz]::new_filled(cz(0.0_f64, 0.000000001_f64)).is_zero_approx(0.001_f64), "near zero")
+}
+
+!test(group="std/linalg/matrix")
+fun test_complex_format() -> Void {
+  let a = Matrix[Complex[F64], 2_uz, 1_uz]::from_rows([[cz(1.0_f64, 2.0_f64)], [cz(10.0_f64, -1.0_f64)]])
+  expect_text(std::format::format("{:.1}", a), "[[ 1.0 + 2.0i],\n [10.0 - 1.0i]]", "each element a + bi, the column aligned")
+}
+
+# ---- Big-number elements -------------------------------------------------------------------------------------------
+
+fun bi(text: &StrView) -> BigInt {
+  ret BigInt::try_from(text).unwrap()
+}
+
+fun bd(text: &StrView) -> BigDec {
+  ret BigDec::try_from(text).unwrap()
+}
+
+!test(group="std/linalg/matrix")
+fun test_bigint_elements() -> Void {
+  let a = Matrix[BigInt, 2_uz, 2_uz]::from_rows([[bi("12345678901234567890"), bi("1")], [bi("2"), bi("98765432109876543210")]])
+  let b = Matrix[BigInt, 2_uz, 2_uz]::from_diagonal([bi("98765432109876543210"), bi("12345678901234567890")])
+  let expected = Matrix[BigInt, 2_uz, 2_uz]::from_rows([[bi("1219326311370217952237463801111263526900"), bi("12345678901234567890")], [bi("197530864219753086420"), bi("1219326311370217952237463801111263526900")]])
+  std::debug::assert(a.clone() * b.clone() == expected, "a product past 2^64, exact")
+  std::debug::assert(a.clone() * Matrix[BigInt, 2_uz, 2_uz]::identity() == a, "the identity")
+  std::debug::assert(a.trace() == bi("111111111011111111100"), "trace")
+  std::debug::assert(a.product() == bi("2438652622740435904474927602222527053800"), "product")
+  std::debug::assert(a.max() == bi("98765432109876543210") and a.argmin().0 == 0_uz, "max and argmin")
+  std::debug::assert((a.clone() - a.clone()).is_zero(), "a - a")
+  std::debug::assert(a.clone().transpose() == a.clone().into_transposed(), "transpose clones, into_transposed moves")
+  std::debug::assert(a.clone() * bi("2") == a.clone() + a.clone(), "scalar *")
+  std::debug::assert(a.gram().is_symmetric(), "gram")
+  expect_text(std::format::format("{}", b), "[[98765432109876543210,                    0],\n [                   0, 12345678901234567890]]", "Format")
+}
+
+!test(group="std/linalg/matrix")
+fun test_bigint_in_place_and_views() -> Void {
+  let mut a = Matrix[BigInt, 2_uz, 2_uz]::from_rows([[bi("1"), bi("2")], [bi("3"), bi("4")]])
+  a += Matrix[BigInt, 2_uz, 2_uz]::new_filled(bi("100000000000000000000"))
+  std::debug::assert(a[(1_uz, 1_uz)]@ == bi("100000000000000000004"), "+=")
+  a *= bi("-1")
+  a.swap_rows(0_uz, 1_uz)
+  a.transpose_in_place()
+  std::debug::assert(a[(0_uz, 1_uz)]@ == bi("-100000000000000000001"), "*=, swap_rows, transpose_in_place move owned elements")
+  let col = a.col_ref(1_uz)
+  std::debug::assert(col.sum() == bi("-200000000000000000003"), "a column view's sum")
+}
+
+!test(group="std/linalg/matrix")
+fun test_bigdec_elements() -> Void {
+  let a = Matrix[BigDec, 2_uz, 2_uz]::from_rows([[bd("0.1"), bd("0.2")], [bd("0.3"), bd("0.4")]])
+  let b = Matrix[BigDec, 2_uz, 2_uz]::from_rows([[bd("10"), bd("0")], [bd("0"), bd("0.5")]])
+  std::debug::assert(a.clone() * b == Matrix[BigDec, 2_uz, 2_uz]::from_rows([[bd("1"), bd("0.1")], [bd("3"), bd("0.2")]]), "exact decimal product")
+  std::debug::assert(a.sum() == bd("1"), "0.1 + 0.2 + 0.3 + 0.4 is exactly 1")
+  # Forward substitution with exact decimals: [[2, 0], [1, 4]] x = [1, 2] gives x = [0.5, 0.375].
+  let l = Matrix[BigDec, 2_uz, 2_uz]::from_rows([[bd("2"), bd("0")], [bd("1"), bd("4")]])
+  let rhs = Matrix[BigDec, 2_uz, 1_uz]::from_rows([[bd("1")], [bd("2")]])
+  let x = l.solve_lower(&rhs).unwrap()
+  std::debug::assert(x[(0_uz, 0_uz)]@ == bd("0.5") and x[(1_uz, 0_uz)]@ == bd("0.375"), "solve_lower")
+  expect_text(std::format::format("{:.2}", a), "[[0.10, 0.20],\n [0.30, 0.40]]", "Format with a precision")
+}
+
+!test(group="std/linalg/matrix")
+fun test_complex_bigint_elements() -> Void {
+  let i = Complex[BigInt]::i()
+  let one = Complex[BigInt]::one()
+  let big = Complex[BigInt](re=bi("10000000000000000000"), im=bi("0"))
+  let a = Matrix[Complex[BigInt], 2_uz, 2_uz]::from_rows([[i.clone(), one.clone()], [big.clone(), i.clone()]])
+  # a * a = [[i*i + big, i + i], [big*i + i*big, big + i*i]].
+  let sq = a.clone() * a.clone()
+  std::debug::assert(sq[(0_uz, 0_uz)]@ == Complex[BigInt](re=bi("9999999999999999999"), im=bi("0")), "i^2 + 10^19")
+  std::debug::assert(sq[(1_uz, 0_uz)]@ == Complex[BigInt](re=bi("0"), im=bi("20000000000000000000")), "2 * 10^19 i")
+  std::debug::assert(a.clone() * Matrix[Complex[BigInt], 2_uz, 2_uz]::identity() == a, "the identity")
+  std::debug::assert(a.trace() == Complex[BigInt](re=bi("0"), im=bi("2")), "trace 2i")
+  std::debug::assert(a.transpose()[(0_uz, 1_uz)]@ == big, "transpose")
+}
+
+fun close(a: F64, b: F64) -> Bool {
+  ret (a - b).abs() <= 0.000000000001_f64
+}
+
+!test(group="std/linalg/matrix")
+fun test_dot_conj() -> Void {
+  let x = Vector[Complex[F64], 2_uz]::from_rows([[Complex[F64](re=1.0_f64, im=1.0_f64)], [Complex[F64](re=2.0_f64, im=0.0_f64)]])
+  let y = Vector[Complex[F64], 2_uz]::from_rows([[Complex[F64](re=3.0_f64, im=0.0_f64)], [Complex[F64](re=0.0_f64, im=1.0_f64)]])
+  # conj(1 + i) 3 + 2 i = 3 - i; unconjugated, (1 + i) 3 + 2 i = 3 + 5i.
+  std::debug::assert(x.dot_conj(&y.view()) == Complex[F64](re=3.0_f64, im=-1.0_f64), "x^H y")
+  std::debug::assert(x.dot(&y.view()) == Complex[F64](re=3.0_f64, im=5.0_f64), "x^T y")
+}
+
+!test(group="std/linalg/matrix")
+fun test_givens_real() -> Void {
+  let (g, r) = Givens[F64]::from_pair(3.0_f64, 4.0_f64)
+  std::debug::assert(r == 5.0_f64 and close(g.c, 0.6_f64) and close(g.s, 0.8_f64), "r = 5, c = 0.6, s = 0.8")
+
+  # r takes the sign of the larger magnitude.
+  let (h, q) = Givens[F64]::from_pair(-4.0_f64, 3.0_f64)
+  std::debug::assert(q == -5.0_f64 and close(h.c, 0.8_f64) and close(h.s, -0.6_f64), "r = -5")
+
+  let (z, rz) = Givens[F64]::from_pair(2.0_f64, 0.0_f64)
+  std::debug::assert(rz == 2.0_f64 and z.c == 1.0_f64 and z.s == 0.0_f64, "b = 0 is the identity")
+  let (o, ro) = Givens[F64]::from_pair(0.0_f64, 2.0_f64)
+  std::debug::assert(ro == 2.0_f64 and o.c == 0.0_f64 and o.s == 1.0_f64, "a = 0 swaps")
+
+  # Rows: (3, 4) -> (5, 0) in column 0, and column 1 rotates with it.
+  let mut a = Matrix[F64, 2_uz, 2_uz]::from_rows([[3.0_f64, 1.0_f64], [4.0_f64, 0.0_f64]])
+  let mut av = a.view()
+  av.rotate_rows(0_uz, 1_uz, &g)
+  std::debug::assert(close(a[(0_uz, 0_uz)]@, 5.0_f64) and close(a[(1_uz, 0_uz)]@, 0.0_f64), "zeroed")
+  std::debug::assert(close(a[(0_uz, 1_uz)]@, 0.6_f64) and close(a[(1_uz, 1_uz)]@, -0.8_f64), "(c, -s)")
+
+  # Columns: the same rotation on the transpose.
+  let mut b = Matrix[F64, 2_uz, 2_uz]::from_rows([[3.0_f64, 4.0_f64], [1.0_f64, 0.0_f64]])
+  let mut bv = b.view()
+  bv.rotate_cols(0_uz, 1_uz, &g)
+  std::debug::assert(close(b[(0_uz, 0_uz)]@, 5.0_f64) and close(b[(0_uz, 1_uz)]@, 0.0_f64), "zeroed by columns")
+}
+
+!test(group="std/linalg/matrix")
+fun test_givens_complex() -> Void {
+  let a = Complex[F64](re=1.0_f64, im=1.0_f64)
+  let b = Complex[F64](re=2.0_f64, im=-1.0_f64)
+  let (g, r) = Givens[Complex[F64]]::from_pair(a, b)
+  std::debug::assert(close(r.modulus(), 7.0_f64.sqrt()) and g.c.im == 0.0_f64, "|r| = sqrt(|a|^2 + |b|^2), c real")
+  let mut v = Vector[Complex[F64], 2_uz]::from_rows([[a], [b]])
+  let mut vv = v.view()
+  vv.rotate_rows(0_uz, 1_uz, &g)
+  std::debug::assert((v[(0_uz, 0_uz)]@ - r).modulus() <= 0.000000000001_f64, "x -> r")
+  std::debug::assert(v[(1_uz, 0_uz)]@.modulus() <= 0.000000000001_f64, "y -> 0")
+
+  let (z, rz) = Givens[Complex[F64]]::from_pair(Complex[F64](re=0.0_f64, im=0.0_f64), b)
+  std::debug::assert(rz == b and z.c.re == 0.0_f64 and z.s.re == 1.0_f64, "a = 0")
+}
+
+fun check_rotmg(d1: F64, d2: F64, x1: F64, y1: F64) -> ModifiedGivens[F64] {
+  # H zeroes the second component and keeps the weighted energy:
+  # d1' x1'^2 = d1 x1^2 + d2 y1^2.
+  let (h, e1, e2, f1) = ModifiedGivens[F64]::from_scaled_pair(d1, d2, x1, y1)
+  let mut v = Vector[F64, 2_uz]::from_rows([[x1], [y1]])
+  let mut vv = v.view()
+  vv.rotate_rows_modified(0_uz, 1_uz, &h)
+  let energy = d1 * x1 * x1 + d2 * y1 * y1
+  std::debug::assert(close(v[(0_uz, 0_uz)]@, f1), "the first component is x1'")
+  std::debug::assert(close(v[(1_uz, 0_uz)]@, 0.0_f64), "the second is zeroed")
+  std::debug::assert((e1 * f1 * f1 - energy).abs() <= energy * 0.000000000001_f64, "energy kept")
+  std::debug::assert(e2 > 0.0_f64, "a positive second weight")
+  ret h
+}
+
+!test(group="std/linalg/matrix")
+fun test_modified_givens() -> Void {
+  # |d1 x1^2| <= |d2 y1^2|: H = [[h11, 1], [-1, h22]].
+  let a = check_rotmg(1.0_f64, 1.0_f64, 3.0_f64, 4.0_f64)
+  std::debug::assert(a.flag == 1_s32 and a.h12 == 1.0_f64 and a.h21 == -1.0_f64, "flag 1")
+  # Larger: H = [[1, h12], [h21, 1]].
+  let b = check_rotmg(1.0_f64, 1.0_f64, 4.0_f64, 3.0_f64)
+  std::debug::assert(b.flag == 0_s32 and b.h11 == 1.0_f64 and b.h22 == 1.0_f64, "flag 0")
+  # A tiny weight is rescaled into range, leaving a general H.
+  let c = check_rotmg(0.0000000001_f64, 1.0_f64, 1.0_f64, 1.0_f64)
+  std::debug::assert(c.flag == -1_s32, "rescaled")
+
+  # y1 = 0: the identity, which changes nothing.
+  let (i, d1, d2, x1) = ModifiedGivens[F64]::from_scaled_pair(2.0_f64, 3.0_f64, 5.0_f64, 0.0_f64)
+  std::debug::assert(i.flag == -2_s32 and d1 == 2.0_f64 and d2 == 3.0_f64 and x1 == 5.0_f64, "flag -2")
+  let mut m = Matrix[F64, 2_uz, 2_uz]::from_rows([[1.0_f64, 2.0_f64], [3.0_f64, 4.0_f64]])
+  let mut mv = m.view()
+  mv.rotate_cols_modified(0_uz, 1_uz, &i)
+  std::debug::assert(m == Matrix[F64, 2_uz, 2_uz]::from_rows([[1.0_f64, 2.0_f64], [3.0_f64, 4.0_f64]]), "unchanged")
+
+  # A negative d1: the zero H.
+  let (z, e1, e2, f1) = ModifiedGivens[F64]::from_scaled_pair(-1.0_f64, 1.0_f64, 1.0_f64, 1.0_f64)
+  std::debug::assert(z.flag == -1_s32 and z.h11 == 0.0_f64 and e1 == 0.0_f64 and e2 == 0.0_f64 and f1 == 0.0_f64, "zeroed")
+}
+
+fun write_through_get_mut(d: &mut Matrix[S32, 2_uz, 3_uz]) -> Void {
+  # The borrow from `get_mut` lasts to the end of the function, so the write is
+  # in its own one and the caller reads the result.
+  let slot = d.get_mut(0_uz, 1_uz)
+  case slot of {
+    is &mut S32() { slot@ = 20_s32 }
+    else { }
+  }
+}
+
+!test(group="std/linalg/matrix")
+fun test_checked_access() -> Void {
+  # Each borrow is held to the end of the test, so each takes its own matrix.
+  let a = m23()
+  let inside = a.get_ref(1_uz, 2_uz)
+  let found = case inside of {
+    is &S32() { inside@ == 6_s32 }
+    else { false }
+  }
+  std::debug::assert(found, "(1, 2) is 6")
+  let b = m23()
+  let row_out = b.get_ref(2_uz, 0_uz)
+  let c = m23()
+  let col_out = c.get_ref(0_uz, 3_uz)
+  std::debug::assert(row_out is None() and col_out is None(), "past the last row or column is None")
+
+  let mut d = m23()
+  write_through_get_mut(&mut d)
+  std::debug::assert(d[(0_uz, 1_uz)]@ == 20_s32, "written through get_mut")
+  let mut e = m23()
+  let missing = e.get_mut(5_uz, 5_uz)
+  std::debug::assert(missing is None(), "out of range is None")
+}
+
+!test(group="std/linalg/matrix")
+fun test_swap_and_fill() -> Void {
+  let mut a = m23()
+  a.swap((0_uz, 0_uz), (1_uz, 2_uz))
+  std::debug::assert(a == Matrix[S32, 2_uz, 3_uz]::from_rows([[6_s32, 2_s32, 3_s32], [4_s32, 5_s32, 1_s32]]), "corners swapped")
+  a.swap((1_uz, 1_uz), (1_uz, 1_uz))
+  std::debug::assert(a[(1_uz, 1_uz)]@ == 5_s32, "swapping with itself changes nothing")
+
+  let mut b = m23()
+  b.fill(0_s32)
+  std::debug::assert(b == Matrix[S32, 2_uz, 3_uz]::zero(), "fill")
+  let mut c = m23()
+  let mut cv = c.view()
+  let mut col = cv.col_view(1_uz)
+  col.fill(9_s32)
+  std::debug::assert(c == Matrix[S32, 2_uz, 3_uz]::from_rows([[1_s32, 9_s32, 3_s32], [4_s32, 9_s32, 6_s32]]), "fill on a column")
+  std::debug::assert(Matrix[S32, 2_uz, 2_uz]::new_filled(7_s32) == m22(7_s32, 7_s32, 7_s32, 7_s32), "new_filled")
+}

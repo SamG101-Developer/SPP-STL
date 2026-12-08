@@ -208,22 +208,26 @@ def _inline(valobj: lldb.SBValue, depth: int = 0) -> str:
     return f"{{ {fields} }}"
 
 
-def _counter(field: lldb.SBValue) -> int:
+def _counts(pointer: lldb.SBValue) -> tuple[int, int]:
     """
-    A control block's count: a plain number in an "Rc"'s block, an atomic ("Atom[USize]", read through its "val") in an
-    "Arc"'s.
+    The strong count and the number of "Weak" handles of the block a shared owner's pointer points into. The counts
+    are two words just before the value ("std::mem::header"), plain in an "Rc"'s block and "Atom[USize]" in an
+    "Arc"'s, the same size either way. The weak count holds one more for the strong handles while any are left.
     """
 
-    inner = field.GetChildMemberWithName("val")
-    return (inner if inner.IsValid() else field).GetValueAsUnsigned()
+    word, address = pointer.GetByteSize(), pointer.GetValueAsUnsigned()
+    process, error = pointer.GetProcess(), lldb.SBError()
+    strong = process.ReadUnsignedFromMemory(address - 2 * word, word, error)
+    weak = process.ReadUnsignedFromMemory(address - word, word, error)
+    return strong, weak - (strong > 0)
 
 
 def _owned(valobj: lldb.SBValue) -> tuple[str, lldb.SBValue | None, str]:
     """
     For a type that owns, shares or guards a value, get its short name, the value, and the counts to show after it.
     "Vol" and "Atom" hold the value in place; "Single" points to it; "Mutex" and "RwLock" hold a "Single" of it; "Rc",
-    "Arc" and "Weak" point to a control block holding the strong and weak counts beside it. A block with no strong
-    count left no longer holds a value, so there is none.
+    "Arc" and "Weak" point to the value, with the strong and weak counts just before it. A block with no strong count
+    left no longer holds a value, so there is none.
     """
 
     # Values held in place, and the locks' cells.
@@ -232,12 +236,11 @@ def _owned(valobj: lldb.SBValue) -> tuple[str, lldb.SBValue | None, str]:
     if name in ("Vol", "Atom"): return name, value.GetChildMemberWithName("val"), ""
     if name in ("Mutex", "RwLock"): value = value.GetChildMemberWithName("val")
 
-    # Follow the pointer; a counted one reaches a control block.
-    target = value.GetChildMemberWithName("pointer").Dereference()
-    if name not in ("Rc", "Arc", "Weak"): return name, target, ""
-    strong = _counter(target.GetChildMemberWithName("strong_counter"))
-    weak = _counter(target.GetChildMemberWithName("weak_counter"))
-    held = target.GetChildMemberWithName("val") if strong > 0 else None
+    # Follow the pointer; a counted one has its counts just before the value.
+    pointer = value.GetChildMemberWithName("pointer")
+    if name not in ("Rc", "Arc", "Weak"): return name, pointer.Dereference(), ""
+    strong, weak = _counts(pointer)
+    held = pointer.Dereference() if strong > 0 else None
     return name, held, f", strong={strong}, weak={weak}"
 
 

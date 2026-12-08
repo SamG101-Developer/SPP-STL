@@ -70,69 +70,80 @@ fun test_bit_length_counts_to_the_highest_set_bit() -> Void {
   std::debug::assert(two_limbs.bit_length() == 33_uz, "2^32 starts the second limb")
 }
 
-# Todo: still quarantined behind the crash the multiplication fix has not been confirmed to clear for these paths.
-#  Re-enable one at a time.
-#
-# !test(group="std/bignum/biguint")
-# fun test_parity() -> Void {
-#   let even = std::bignum::biguint::BigUInt::from(4_u32)
-#   let odd = std::bignum::biguint::BigUInt::from(5_u32)
-#   std::debug::assert(even.is_even(), "four is even")
-#   std::debug::assert(even.is_odd().not, "and not odd")
-#   std::debug::assert(odd.is_odd(), "five is odd")
-#   std::debug::assert(odd.is_even().not, "and not even")
-#   drop(even)
-#   drop(odd)
-# }
-#
-# !test(group="std/bignum/biguint")
-# fun test_power_raises_the_value() -> Void {
-#   let p = std::bignum::biguint::BigUInt::from(2_u32).pow(std::bignum::biguint::BigUInt::from(10_u32))
-#   let expected = std::bignum::biguint::BigUInt::from(1024_u32)
-#   std::debug::assert(p == expected, "2^10 == 1024")
-#   drop(p)
-#   drop(expected)
-# }
-#
-# !test(group="std/bignum/biguint")
-# fun test_clone_is_equal_to_its_source() -> Void {
-#   let a = std::bignum::biguint::BigUInt::from(123_u32)
-#   let b = a.clone()
-#   std::debug::assert(a == b, "a clone equals what it came from")
-#   drop(a)
-#   drop(b)
-# }
-#
-# !test(group="std/bignum/biguint")
-# fun test_bitwise_operations() -> Void {
-#   let a = std::bignum::biguint::BigUInt::from(12_u32)
-#   let b = std::bignum::biguint::BigUInt::from(10_u32)
-#   let expected = std::bignum::biguint::BigUInt::from(8_u32)
-#   std::debug::assert(a.bit_and(b) == expected, "1100 & 1010 == 1000")
-#   drop(expected)
-#
-#   let c = std::bignum::biguint::BigUInt::from(12_u32)
-#   let d = std::bignum::biguint::BigUInt::from(10_u32)
-#   let expected2 = std::bignum::biguint::BigUInt::from(14_u32)
-#   std::debug::assert(c.bit_ior(d) == expected2, "1100 | 1010 == 1110")
-#   drop(expected2)
-#
-#   let e = std::bignum::biguint::BigUInt::from(12_u32)
-#   let f = std::bignum::biguint::BigUInt::from(10_u32)
-#   let expected3 = std::bignum::biguint::BigUInt::from(6_u32)
-#   std::debug::assert(e.bit_xor(f) == expected3, "1100 ^ 1010 == 0110")
-#   drop(expected3)
-# }
-#
-# !test(group="std/bignum/biguint")
-# fun test_shifts_scale_by_powers_of_two() -> Void {
-#   let a = std::bignum::biguint::BigUInt::from(1_u32)
-#   let expected = std::bignum::biguint::BigUInt::from(8_u32)
-#   std::debug::assert(a.bit_shl(std::bignum::biguint::BigUInt::from(3_u32)) == expected, "1 << 3 == 8")
-#   drop(expected)
-#
-#   let b = std::bignum::biguint::BigUInt::from(8_u32)
-#   let expected2 = std::bignum::biguint::BigUInt::one()
-#   std::debug::assert(b.bit_shr(std::bignum::biguint::BigUInt::from(3_u32)) == expected2, "8 >> 3 == 1")
-#   drop(expected2)
-# }
+fun big(text: &StrView) -> std::bignum::biguint::BigUInt {
+  ret std::bignum::biguint::BigUInt::try_from(text).unwrap()
+}
+
+fun expect_text(actual: Str, expected: &StrView, msg: &StrView) -> Void {
+  std::debug::assert(actual.starts_with(&expected) and actual.len() == expected.len(), msg)
+}
+
+!test(group="std/bignum/biguint")
+fun test_parity() -> Void {
+  std::debug::assert(std::bignum::biguint::BigUInt::from(4_u32).is_even(), "four is even")
+  std::debug::assert(std::bignum::biguint::BigUInt::from(5_u32).is_odd(), "five is odd")
+}
+
+!test(group="std/bignum/biguint")
+fun test_power() -> Void {
+  std::debug::assert(std::bignum::biguint::BigUInt::from(2_u32).pow(10_u32) == std::bignum::biguint::BigUInt::from(1024_u32), "2^10")
+  std::debug::assert(std::bignum::biguint::BigUInt::from(2_u32).pow(100_u32) == big("1267650600228229401496703205376"), "2^100")
+  std::debug::assert(std::bignum::biguint::BigUInt::from(7_u32).pow(0_u32).is_one(), "x^0 is one")
+}
+
+!test(group="std/bignum/biguint")
+fun test_bitwise_and_shifts() -> Void {
+  let a = std::bignum::biguint::BigUInt::from(12_u32)
+  std::debug::assert(a.clone() & std::bignum::biguint::BigUInt::from(10_u32) == std::bignum::biguint::BigUInt::from(8_u32), "1100 & 1010")
+  std::debug::assert(a.clone() | std::bignum::biguint::BigUInt::from(10_u32) == std::bignum::biguint::BigUInt::from(14_u32), "1100 | 1010")
+  std::debug::assert(a.clone() ^ std::bignum::biguint::BigUInt::from(10_u32) == std::bignum::biguint::BigUInt::from(6_u32), "1100 ^ 1010")
+  std::debug::assert(std::bignum::biguint::BigUInt::one() << 100_uz == std::bignum::biguint::BigUInt::from(2_u32).pow(100_u32), "1 << 100")
+  std::debug::assert((std::bignum::biguint::BigUInt::one() << 100_uz) >> 99_uz == std::bignum::biguint::BigUInt::from(2_u32), "and back down")
+  std::debug::assert(std::bignum::biguint::BigUInt::from(8_u32) >> 64_uz == std::bignum::biguint::BigUInt::zero(), "shifted out")
+}
+
+!test(group="std/bignum/biguint")
+fun test_parse_and_format_round_trip() -> Void {
+  expect_text(std::format::format("{}", big("123456789012345678901234567890123456789")), "123456789012345678901234567890123456789", "a 39-digit number")
+  expect_text(std::format::format("{}", big("1000000000000000000")), "1000000000000000000", "inner nine-digit groups keep their zeros")
+  expect_text(std::format::format("{}", std::bignum::biguint::BigUInt::zero()), "0", "zero")
+  expect_text(std::format::format("{:>6}", std::bignum::biguint::BigUInt::from(42_u32)), "    42", "the spec applies")
+  std::debug::assert(std::bignum::biguint::BigUInt::from_str_radix("ff", 16_u32).unwrap() == std::bignum::biguint::BigUInt::from(255_u32), "hex")
+  std::debug::assert(std::bignum::biguint::BigUInt::try_from("12x").is_none(), "malformed")
+  std::debug::assert(std::bignum::biguint::BigUInt::try_from("").is_none(), "empty")
+}
+
+!test(group="std/bignum/biguint")
+fun test_multi_limb_division() -> Void {
+  # Knuth's algorithm D: several limbs on both sides, checked by q * d + r == n
+  # and r < d.
+  let n = big("987654321098765432109876543210987654321098765432109876543210")
+  let d = big("12345678901234567890123456789")
+  let (q, r) = n.clone().div_rem(d.clone())
+  std::debug::assert(q.clone() * d.clone() + r.clone() == n, "q d + r == n")
+  std::debug::assert(r < d, "r < d")
+  std::debug::assert(q == big("80000000729000006633900060368570"), "the quotient")
+
+  # A divisor whose estimate needs the add-back correction path: top limbs that
+  # make q_hat one too large.
+  let n2 = big("340282366920938463463374607431768211455")
+  let d2 = big("18446744073709551617")
+  let (q2, r2) = n2.clone().div_rem(d2.clone())
+  std::debug::assert(q2 * d2.clone() + r2.clone() == n2 and r2 < d2, "2^128 - 1 over 2^64 + 1")
+  std::debug::assert(n2.clone() / d2.clone() == big("18446744073709551615"), "/ gives the quotient")
+  std::debug::assert((n2 % d2).is_zero(), "% gives the remainder")
+}
+
+!test(group="std/bignum/biguint")
+fun test_gcd_and_isqrt() -> Void {
+  std::debug::assert(std::bignum::biguint::BigUInt::from(48_u32).gcd(std::bignum::biguint::BigUInt::from(18_u32)) == std::bignum::biguint::BigUInt::from(6_u32), "gcd(48, 18)")
+  std::debug::assert(big("1000000000000000000000").isqrt() == big("31622776601"), "floor(sqrt(10^21))")
+  std::debug::assert(std::bignum::biguint::BigUInt::from(16_u32).isqrt() == std::bignum::biguint::BigUInt::from(4_u32), "a perfect square")
+  std::debug::assert(std::bignum::biguint::BigUInt::from(15_u32).isqrt() == std::bignum::biguint::BigUInt::from(3_u32), "rounds down")
+}
+
+!test(group="std/bignum/biguint")
+fun test_to_u64() -> Void {
+  std::debug::assert(big("18446744073709551615").to_u64().unwrap() == 18446744073709551615_u64, "U64 max fits")
+  std::debug::assert(big("18446744073709551616").to_u64().is_none(), "one more does not")
+}

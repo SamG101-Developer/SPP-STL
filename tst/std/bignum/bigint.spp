@@ -115,3 +115,73 @@ fun test_a_value_wider_than_a_machine_word() -> Void {
   let smaller = std::bignum::bigint::BigInt::from(9223372036854775807_s64)
   std::debug::assert(doubled > smaller, "twice the widest S64 exceeds it")
 }
+fun bigi(text: &StrView) -> std::bignum::bigint::BigInt {
+  ret std::bignum::bigint::BigInt::try_from(text).unwrap()
+}
+
+fun expect_text(actual: Str, expected: &StrView, msg: &StrView) -> Void {
+  std::debug::assert(actual.starts_with(&expected) and actual.len() == expected.len(), msg)
+}
+
+!test(group="std/bignum/bigint")
+fun test_parse_and_format() -> Void {
+  expect_text(std::format::format("{}", bigi("-98765432109876543210")), "-98765432109876543210", "negative")
+  expect_text(std::format::format("{:+}", bigi("42")), "+42", "the + flag")
+  expect_text(std::format::format("{}", bigi("-0")), "0", "no negative zero")
+  std::debug::assert(std::bignum::bigint::BigInt::try_from("--1").is_none(), "one sign only")
+}
+
+!test(group="std/bignum/bigint")
+fun test_neg_abs_signum() -> Void {
+  std::debug::assert(bigi("5").neg() == bigi("-5"), "neg")
+  std::debug::assert(bigi("-5").abs() == bigi("5"), "abs")
+  std::debug::assert(bigi("-5").signum() == -1_s32 and bigi("0").signum() == 0_s32 and bigi("7").signum() == 1_s32, "signum")
+}
+
+!test(group="std/bignum/bigint")
+fun test_assign_operators() -> Void {
+  let mut x = bigi("10")
+  x += bigi("-15")
+  std::debug::assert(x == bigi("-5"), "+= across zero")
+  x -= bigi("-5")
+  std::debug::assert(x.is_zero(), "-= to zero")
+  x += bigi("7")
+  x *= bigi("-6")
+  std::debug::assert(x == bigi("-42"), "*=")
+  x /= bigi("4")
+  std::debug::assert(x == bigi("-10"), "/= truncates toward zero")
+  x %= bigi("3")
+  std::debug::assert(x == bigi("-1"), "%= takes the dividend's sign")
+}
+
+!test(group="std/bignum/bigint")
+fun test_euclidean_division() -> Void {
+  std::debug::assert(bigi("-7").div_euclid(bigi("2")) == bigi("-4"), "-7 div_euclid 2")
+  std::debug::assert(bigi("-7").rem_euclid(bigi("2")) == bigi("1"), "-7 rem_euclid 2")
+  std::debug::assert(bigi("-7").div_euclid(bigi("-2")) == bigi("4"), "-7 div_euclid -2")
+  std::debug::assert(bigi("-7").rem_euclid(bigi("-2")) == bigi("1"), "-7 rem_euclid -2")
+  std::debug::assert(bigi("7").rem_euclid(bigi("-2")) == bigi("1"), "7 rem_euclid -2")
+}
+
+!test(group="std/bignum/bigint")
+fun test_power_sign() -> Void {
+  std::debug::assert(bigi("-2").pow(3_u32) == bigi("-8"), "odd power keeps the sign")
+  std::debug::assert(bigi("-2").pow(4_u32) == bigi("16"), "even power is positive")
+}
+
+!test(group="std/bignum/bigint")
+fun test_bitwise_as_twos_complement() -> Void {
+  # As for an infinitely sign-extended two's complement value (checked against
+  # S64, which agrees while the values fit).
+  std::debug::assert(bigi("-1") & bigi("3") == bigi("3"), "-1 & 3")
+  std::debug::assert(bigi("-6") & bigi("13") == bigi("8"), "-6 & 13 (as S64)")
+  std::debug::assert((bigi("-6") | bigi("13")) == bigi("-1"), "-6 | 13")
+  std::debug::assert(bigi("-6") ^ bigi("13") == bigi("-9"), "-6 ^ 13")
+  std::debug::assert(bigi("-6") ^ bigi("-13") == bigi("9"), "-6 ^ -13")
+  std::debug::assert(bigi("5").bit_not() == bigi("-6") and bigi("-6").bit_not() == bigi("5"), "!x is -x - 1")
+  std::debug::assert(bigi("-7") >> 1_uz == bigi("-4"), ">> rounds toward negative infinity")
+  std::debug::assert(bigi("-8") >> 3_uz == bigi("-1"), "-8 >> 3")
+  std::debug::assert(bigi("-1") >> 100_uz == bigi("-1"), "-1 stays -1")
+  std::debug::assert(bigi("-3") << 2_uz == bigi("-12"), "<< keeps the sign")
+  std::debug::assert(bigi("-36893488147419103232") & bigi("18446744073709551615") == bigi("0"), "-2^65 & (2^64 - 1), past a machine word")
+}

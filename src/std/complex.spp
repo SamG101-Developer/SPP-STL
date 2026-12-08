@@ -1,0 +1,561 @@
+use std::clone::Clone
+use std::format::Format
+use std::format::Formatter
+use std::io::StreamErr
+use std::num::bases::Num
+use std::num::bases::One
+use std::num::bases::Zero
+use std::num::complex_field::ComplexField
+use std::num::sized_floating_point::SizedFloatingPoint
+use std::ops::add::Add
+use std::ops::add::AddAssign
+use std::ops::div::Div
+use std::ops::div::DivAssign
+use std::ops::eq::Eq
+use std::ops::mul::Mul
+use std::ops::mul::MulAssign
+use std::ops::neg::Neg
+use std::ops::sub::Sub
+use std::ops::sub::SubAssign
+
+!public
+cls Complex[T] {
+  !public re: T
+  !public im: T
+}
+
+sup [T: Num] Complex[T] ext Num { }
+
+sup [T: Copy] Complex[T] ext Copy { }
+
+sup [T] Complex[T] {
+  !public
+  fun new(re: T, im: T) -> Self {
+    # The complex number `re + im i`.
+    # @let re: The real part.
+    # @let im: The imaginary part.
+    # @ret: The complex number.
+    ret Self(re, im)
+  }
+}
+
+sup [T: Zero and One] Complex[T] {
+  !public
+  fun i() -> Self {
+    # The imaginary unit, `0 + 1i`.
+    ret Self(re=T::zero(), im=T::one())
+  }
+}
+
+sup [T: Zero and Eq] Complex[T] {
+  !public
+  fun is_real(&self) -> Bool {
+    # Whether the imaginary part is zero.
+    ret self.im == T::zero()
+  }
+
+  !public
+  fun is_imaginary(&self) -> Bool {
+    # Whether the real part is zero (zero itself included).
+    ret self.re == T::zero()
+  }
+}
+
+sup [T: Zero] Complex[T] ext From[T] {
+  fun from(that: T) -> Self {
+    # A real number, with no imaginary part.
+    ret Self(re=that, im=T::zero())
+  }
+}
+
+sup [T: Clone] Complex[T] ext Clone {
+  fun clone(&self) -> Self {
+    let re = self.re.clone()
+    let im = self.im.clone()
+    ret Self(re, im)
+  }
+}
+
+sup [T: From[U], U] Complex[T] ext From[Complex[U]] {
+  fun from(that: Complex[U]) -> Self {
+    let re = T::from(that.re)
+    let im = T::from(that.im)
+    ret Self(re, im)
+  }
+}
+
+sup [T: Zero and Eq] Complex[T] ext Zero {
+  fun zero() -> Self {
+    let re = T::zero()
+    let im = T::zero()
+    ret Self(re, im)
+  }
+
+  fun is_zero(&self) -> Bool {
+    ret self.re == T::zero() and self.im == T::zero()
+  }
+}
+
+sup [T: One and Zero and Eq] Complex[T] ext One {
+  fun one() -> Self {
+    let re = T::one()
+    let im = T::zero()
+    ret Self(re, im)
+  }
+
+  fun is_one(&self) -> Bool {
+    ret self.re == T::one() and self.im == T::zero()
+  }
+}
+
+sup [T: Add] Complex[T] ext Add {
+  fun add(self, that: Self) -> Self {
+    let re = self.re + that.re
+    let im = self.im + that.im
+    ret Self(re, im)
+  }
+}
+
+sup [T: Sub] Complex[T] ext Sub {
+  fun sub(self, that: Self) -> Self {
+    let re = self.re - that.re
+    let im = self.im - that.im
+    ret Self(re, im)
+  }
+}
+
+sup [T: Clone and Mul and Add and Sub] Complex[T] ext Mul {
+  fun mul(self, that: Self) -> Self {
+    # Each part is read twice, so the first reads are clones.
+    let re = (self.re.clone() * that.re.clone()) - (self.im.clone() * that.im.clone())
+    let im = (self.re * that.im) + (self.im * that.re)
+    ret Self(re, im)
+  }
+}
+
+sup [T: Neg] Complex[T] ext Neg {
+  fun neg(self) -> Self {
+    let re = self.re.neg()
+    let im = self.im.neg()
+    ret Self(re, im)
+  }
+}
+
+sup [T: AddAssign] Complex[T] ext AddAssign {
+  fun add_assign(&mut self, that: Self) -> Void {
+    self.re += that.re
+    self.im += that.im
+  }
+}
+
+sup [T: SubAssign] Complex[T] ext SubAssign {
+  fun sub_assign(&mut self, that: Self) -> Void {
+    self.re -= that.re
+    self.im -= that.im
+  }
+}
+
+sup [T: Clone and Mul and Add and Sub] Complex[T] ext MulAssign {
+  fun mul_assign(&mut self, that: Self) -> Void {
+    # Both new parts read both old ones, so neither is written until both are
+    # computed.
+    let re = (self.re.clone() * that.re.clone()) - (self.im.clone() * that.im.clone())
+    let im = (self.re.clone() * that.im) + (self.im.clone() * that.re)
+    self.re = re
+    self.im = im
+  }
+}
+
+# A real number on the right: `z + x` is `(re + x) + im i`, and `z * x` scales
+# both parts. Saves widening `x` to `x + 0i` first.
+
+sup [T: Add] Complex[T] ext Add[T] {
+  fun add(self, that: T) -> Self {
+    ret Self(re=self.re + that, im=self.im)
+  }
+}
+
+sup [T: Sub] Complex[T] ext Sub[T] {
+  fun sub(self, that: T) -> Self {
+    ret Self(re=self.re - that, im=self.im)
+  }
+}
+
+sup [T: Clone and Mul] Complex[T] ext Mul[T] {
+  fun mul(self, that: T) -> Self {
+    ret Self(re=self.re * that.clone(), im=self.im * that)
+  }
+}
+
+sup [T: Clone and Div] Complex[T] ext Div[T] {
+  fun div(self, that: T) -> Self {
+    ret Self(re=self.re / that.clone(), im=self.im / that)
+  }
+}
+
+sup [T: AddAssign] Complex[T] ext AddAssign[T] {
+  fun add_assign(&mut self, that: T) -> Void {
+    self.re += that
+  }
+}
+
+sup [T: SubAssign] Complex[T] ext SubAssign[T] {
+  fun sub_assign(&mut self, that: T) -> Void {
+    self.re -= that
+  }
+}
+
+sup [T: Clone and MulAssign] Complex[T] ext MulAssign[T] {
+  fun mul_assign(&mut self, that: T) -> Void {
+    self.re *= that.clone()
+    self.im *= that
+  }
+}
+
+sup [T: Clone and DivAssign] Complex[T] ext DivAssign[T] {
+  fun div_assign(&mut self, that: T) -> Void {
+    self.re /= that.clone()
+    self.im /= that
+  }
+}
+
+sup [T: Eq] Complex[T] ext Eq {
+  fun eq(&self, that: &Self) -> Bool {
+    ret self.re == that.re and self.im == that.im
+  }
+}
+
+sup [T: Neg] Complex[T] {
+  !public
+  fun conj(self) -> Self {
+    let re = self.re
+    let im = self.im.neg()
+    ret Self(re, im)
+  }
+}
+
+sup [T: Clone and Mul and Add] Complex[T] {
+  !public
+  fun norm_sqr(self) -> T {
+    # The squared modulus, `re^2 + im^2`: no square root, so exact for integer
+    # parts, and enough to compare sizes or sum a norm. It overflows where the
+    # parts' squares do; `modulus` does not.
+    ret self.re.clone() * self.re + self.im.clone() * self.im
+  }
+}
+
+sup [T: Clone and Mul] Complex[T] {
+  !public
+  fun scale(self, k: T) -> Self {
+    let re = self.re * k.clone()
+    let im = self.im * k
+    ret Self(re, im)
+  }
+}
+
+sup [cmp w: U32] Complex[SizedFloatingPoint[w]] ext Div {
+  fun div(self, that: Self) -> Self {
+    # Smith's algorithm: divide through by the larger part of `that` first, so
+    # only a ratio of at most 1 is multiplied, and `that.re^2 + that.im^2`
+    # (which overflows for parts past the square root of the largest float) is
+    # never formed. Division by zero stops, as for a float.
+    let a = self.re
+    let b = self.im
+    let c = that.re
+    let d = that.im
+    ret case c.abs() >= d.abs() {
+      let r = d / c
+      let den = c + d * r
+      Self(re=(a + b * r) / den, im=(b - a * r) / den)
+    }
+    else {
+      let r = c / d
+      let den = c * r + d
+      Self(re=(a * r + b) / den, im=(b * r - a) / den)
+    }
+  }
+}
+
+sup [cmp w: U32] Complex[SizedFloatingPoint[w]] ext ComplexField[SizedFloatingPoint[w]] {
+  fun conjugate(self) -> Self {
+    ret self.conj()
+  }
+
+  fun modulus(self) -> SizedFloatingPoint[w] {
+    # The distance from zero, `|z|`, through `hypot`, so it does not overflow
+    # for parts whose squares would.
+    ret self.re.hypot(self.im)
+  }
+
+  fun modulus_squared(self) -> SizedFloatingPoint[w] {
+    ret self.norm_sqr()
+  }
+
+  fun sqrt(self) -> Self {
+    # The principal root (non-negative real part). The larger of the two parts
+    # is found by a root of a sum, never a difference, so it does not cancel:
+    # the other part follows from `2 * re * im = b`.
+    case self.is_zero() { ret Self::zero() }
+    let a = self.re
+    let b = self.im
+    let two = SizedFloatingPoint[w]::one() + SizedFloatingPoint[w]::one()
+    let r = self.modulus()
+
+    ret case a > SizedFloatingPoint[w]::zero() {
+      let re = ((r + a) / two).sqrt()
+      let im = b / (two * re)
+      Self(re, im)
+    }
+    else {
+      let mut im = ((r - a) / two).sqrt()
+      case b < SizedFloatingPoint[w]::zero() { im = im.neg() }
+      let re = b / (two * im)
+      Self(re, im)
+    }
+  }
+
+  fun from_real(re: SizedFloatingPoint[w]) -> Self {
+    ret Self(re, im=SizedFloatingPoint[w]::zero())
+  }
+
+  fun real(self) -> SizedFloatingPoint[w] {
+    ret self.re
+  }
+}
+
+sup [cmp w: U32] Complex[SizedFloatingPoint[w]] ext DivAssign {
+  fun div_assign(&mut self, that: Self) -> Void {
+    # Through `div`, so it keeps Smith's algorithm.
+    let q = self@ / that
+    self.re = q.re
+    self.im = q.im
+  }
+}
+
+sup [cmp w: U32] Complex[SizedFloatingPoint[w]] ext Format {
+  fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
+    # Format as `a + bi` or `a - bi`, the placeholder's spec applying to each
+    # part. The sign is the imaginary part's own, so `-0.0` is `a - 0.0i`.
+    self.re.fmt(&mut formatter)?
+    case self.im.is_negative() { formatter.write_str(" - ") }
+    else { formatter.write_str(" + ") }
+    let magnitude = self.im.abs()
+    let written = magnitude.fmt(&mut formatter)
+    formatter.write_str("i")
+    ret written
+  }
+}
+
+sup [cmp w: U32] Complex[SizedFloatingPoint[w]] {
+  type T = SizedFloatingPoint[w]
+
+  !public
+  fun from_polar(r: SizedFloatingPoint[w], theta: SizedFloatingPoint[w]) -> Self {
+    # The complex number at distance `r` from zero and angle `theta` (radians)
+    # from the positive real axis: `r cos(theta) + r sin(theta) i`.
+    # @let r: The modulus.
+    # @let theta: The argument.
+    # @ret: The complex number.
+    ret Self(re=r * theta.cos(), im=r * theta.sin())
+  }
+
+  !public
+  fun to_polar(self) -> (SizedFloatingPoint[w], SizedFloatingPoint[w]) {
+    # The modulus and argument, `(r, theta)`, so `from_polar(r, theta)` gives
+    # this number back (to rounding).
+    ret (self.modulus(), self.argument())
+  }
+
+  !public
+  fun argument(self) -> SizedFloatingPoint[w] {
+    # The angle from the positive real axis, in (-pi, pi]: `atan2(y, x)` with
+    # the imaginary part as y.
+    ret self.im.atan2(self.re)
+  }
+
+  !public
+  fun sin(self) -> Self {
+    let re = self.re.sin() * self.im.cosh()
+    let im = self.re.cos() * self.im.sinh()
+    ret Self(re, im)
+  }
+
+  !public
+  fun cos(self) -> Self {
+    let re = self.re.cos() * self.im.cosh()
+    let im = self.re.sin() * self.im.sinh()
+    ret Self(re, im=im.neg())
+  }
+
+  !public
+  fun tan(self) -> Self {
+    ret self.sin() / self.cos()
+  }
+
+  !public
+  fun asin(self) -> Self {
+    let one = Self::one()
+    let i = Self::i()
+    let neg_i = Self(re=T::zero(), im=T::one().neg())
+
+    let z_sq = self * self
+    let root = (one - z_sq).sqrt()
+    let iz = i * self
+    let arg = iz + root
+
+    ret neg_i * arg.ln()
+  }
+
+  !public
+  fun acos(self) -> Self {
+    let one = Self::one()
+    let i = Self::i()
+    let neg_i = Self(re=T::zero(), im=T::one().neg())
+
+    let root = (one - self * self).sqrt()
+    ret neg_i * (self + i * root).ln()
+  }
+
+  !public
+  fun atan(self) -> Self {
+    let i = Self::i()
+    let half_i = Self(re=T::zero(), im=T::one() / (T::one() + T::one()))
+
+    let num = i + self
+    let den = i - self
+    let ratio = num / den
+
+    ret half_i * ratio.ln()
+  }
+
+  !public
+  fun sinh(self) -> Self {
+    let re = self.re.sinh() * self.im.cos()
+    let im = self.re.cosh() * self.im.sin()
+    ret Self(re, im)
+  }
+
+  !public
+  fun exp(self) -> Self {
+    let exp_a = self.re.exp()
+    let re = exp_a * self.im.cos()
+    let im = exp_a * self.im.sin()
+    ret Self(re, im)
+  }
+
+  !public
+  fun cosh(self) -> Self {
+    # cosh(a) cos(b) + i sinh(a) sin(b).
+    let re = self.re.cosh() * self.im.cos()
+    let im = self.re.sinh() * self.im.sin()
+    ret Self(re, im)
+  }
+
+  !public
+  fun tanh(self) -> Self {
+    ret self.sinh() / self.cosh()
+  }
+
+  !public
+  fun asinh(self) -> Self {
+    # ln(z + sqrt(z^2 + 1)).
+    let one = Self(re=T::one(), im=T::zero())
+    ret (self + (self * self + one).sqrt()).ln()
+  }
+
+  !public
+  fun acosh(self) -> Self {
+    # ln(z + sqrt(z + 1) sqrt(z - 1)): the two roots taken apart, not
+    # sqrt(z^2 - 1), so the branch cut is the principal one (left of 1 on the
+    # real axis) rather than also the imaginary axis.
+    let one = Self(re=T::one(), im=T::zero())
+    ret (self + (self + one).sqrt() * (self - one).sqrt()).ln()
+  }
+
+  !public
+  fun atanh(self) -> Self {
+    # (ln(1 + z) - ln(1 - z)) / 2.
+    let one = Self(re=T::one(), im=T::zero())
+    ret ((one + self).ln() - (one - self).ln()) / (T::one() + T::one())
+  }
+
+  !public
+  fun recip(self) -> Self {
+    # 1 / z, through `div` (Smith's algorithm), so it does not overflow for a
+    # large z. Zero stops, as division by zero does.
+    ret Self(re=T::one(), im=T::zero()) / self
+  }
+
+  !public
+  fun powi(self, n: S32) -> Self {
+    # z^n by repeated squaring: exact for small powers of exact parts, and
+    # about log2(n) multiplies. A negative power raises the reciprocal, so a
+    # large z to a negative power does not overflow on the way. The base is
+    # only squared while bits of n remain, so the last square is never formed.
+    let mut base = case n < 0_s32 { self.recip() } else { self }
+    let mut acc = Self(re=T::one(), im=T::zero())
+    let mut e = n
+    loop e != 0_s32 {
+      case e % 2_s32 != 0_s32 { acc *= base }
+      e = e / 2_s32
+      case e != 0_s32 { base *= base }
+    }
+    ret acc
+  }
+
+  !public
+  fun powf(self, x: SizedFloatingPoint[w]) -> Self {
+    # z^x as exp(x ln z), the principal value. Zero to a positive power is
+    # zero and to the zeroth is one; to a negative power it stops, as ln(0)
+    # does.
+    case self.is_zero() and x > T::zero() { ret Self::zero() }
+    case x.is_zero() { ret Self(re=T::one(), im=T::zero()) }
+    ret (self.ln() * x).exp()
+  }
+
+  !public
+  fun powc(self, that: Self) -> Self {
+    # z^w as exp(w ln z), the principal value; zero as for `powf`, by the
+    # exponent's real part.
+    case self.is_zero() and that.re > T::zero() { ret Self::zero() }
+    case that.is_zero() { ret Self(re=T::one(), im=T::zero()) }
+    ret (that * self.ln()).exp()
+  }
+
+  !public
+  fun cbrt(self) -> Self {
+    # The principal cube root: the modulus's real cube root, at a third of the
+    # argument. So a negative real's root is not real: cbrt(-8) is 1 + 1.732i,
+    # not -2 (as `powf(1/3)` would give, and as num-complex does).
+    let three = T::one() + T::one() + T::one()
+    let r = self.modulus().pow(T::one() / three)
+    ret Self::from_polar(r, self.argument() / three)
+  }
+
+  !public
+  fun ln(self) -> Self {
+    # The principal natural logarithm: ln|z| + i arg(z), the imaginary part in
+    # (-pi, pi].
+    let re = self.modulus().ln()
+    let im = self.argument()
+    ret Self(re, im)
+  }
+
+  !public
+  fun log(self, base: SizedFloatingPoint[w]) -> Self {
+    # The logarithm in a real `base`: ln(z) / ln(base).
+    ret self.ln() / base.ln()
+  }
+
+  !public
+  fun log2(self) -> Self {
+    ret self.ln() / (T::one() + T::one()).ln()
+  }
+
+  !public
+  fun log10(self) -> Self {
+    let two = T::one() + T::one()
+    let ten = two * two * two + two
+    ret self.ln() / ten.ln()
+  }
+}

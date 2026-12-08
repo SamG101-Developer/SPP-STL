@@ -218,21 +218,24 @@ def _bytes(pointer: gdb.Value, length: int) -> bytes:
     return bytes(gdb.selected_inferior().read_memory(int(pointer), length))
 
 
-def _counter(field: gdb.Value) -> int:
+def _counts(pointer: gdb.Value) -> tuple[int, int]:
     """
-    A control block's count: a plain number in an "Rc"'s block, an atomic ("Atom[USize]", read through its "val") in an
-    "Arc"'s.
+    The strong count and the number of "Weak" handles of the block a shared owner's pointer points into. The counts
+    are two words just before the value ("std::mem::header"), plain in an "Rc"'s block and "Atom[USize]" in an
+    "Arc"'s, the same size either way. The weak count holds one more for the strong handles while any are left.
     """
 
-    if field.type.strip_typedefs().code == gdb.TYPE_CODE_STRUCT: field = field["val"]
-    return int(field)
+    word = pointer.type.sizeof
+    raw = _bytes(int(pointer) - 2 * word, 2 * word)
+    strong, weak = int(gdb.Value(raw[:word], pointer.type)), int(gdb.Value(raw[word:], pointer.type))
+    return strong, weak - (strong > 0)
 
 
 def _owned(value: gdb.Value, name: str) -> OwnerPrinter:
     """
     For a type that owns, shares or guards a value, build its printer from its short name, the value, and the counts to
     show after it. "Vol" and "Atom" hold the value in place; "Single" points to it; "Mutex" and "RwLock" hold a
-    "Single" of it; "Rc", "Arc" and "Weak" point to a control block holding the strong and weak counts beside it. A
+    "Single" of it; "Rc", "Arc" and "Weak" point to the value, with the strong and weak counts just before it. A
     block with no strong count left no longer holds a value, so there is none.
     """
 
@@ -241,12 +244,11 @@ def _owned(value: gdb.Value, name: str) -> OwnerPrinter:
     if label in ("Vol", "Atom"): return OwnerPrinter(label, value["val"], "")
     if label in ("Mutex", "RwLock"): value = value["val"]
 
-    # Follow the pointer; a counted one reaches a control block.
-    target = value["pointer"].dereference()
-    if label not in ("Rc", "Arc", "Weak"): return OwnerPrinter(label, target, "")
-    strong = _counter(target["strong_counter"])
-    weak = _counter(target["weak_counter"])
-    held = target["val"] if strong > 0 else None
+    # Follow the pointer; a counted one has its counts just before the value.
+    pointer = value["pointer"]
+    if label not in ("Rc", "Arc", "Weak"): return OwnerPrinter(label, pointer.dereference(), "")
+    strong, weak = _counts(pointer)
+    held = pointer.dereference() if strong > 0 else None
     return OwnerPrinter(label, held, f", strong={strong}, weak={weak}")
 
 

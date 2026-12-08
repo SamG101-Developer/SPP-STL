@@ -1,0 +1,59 @@
+use std::annotations::versioned
+
+!public
+!versioned(base="1.0.0", new="1.0.0")
+cls ComplexField[Real] {
+  # A number linear algebra can work over: a real float, or a complex number
+  # with float parts. What the decompositions and norms need beyond arithmetic
+  # is here: the conjugate (the identity for a real), a real magnitude to
+  # compare (pivoting) and sum (norms), and a square root. `Real` is the type of
+  # the magnitude: the float itself, or a complex number's part type.
+  # @type Real: The real type magnitudes are measured in.
+}
+
+sup [Real] ComplexField[Real] {
+  !public !abstract_method
+  !versioned(base="1.0.0", new="1.0.0")
+  fun conjugate(self) -> Self {
+    # The complex conjugate, `a - bi`; a real number is its own conjugate.
+    # @ret: The conjugate.
+  }
+
+  !public !abstract_method
+  !versioned(base="1.0.0", new="1.0.0")
+  fun modulus(self) -> Real {
+    # The magnitude `|x|`, as a real number: the absolute value of a real, the
+    # distance from zero of a complex number.
+    # @ret: The magnitude.
+  }
+
+  !public !abstract_method
+  !versioned(base="1.0.0", new="1.0.0")
+  fun modulus_squared(self) -> Real {
+    # `|x|^2`, with no square root: what a norm sums.
+    # @ret: The squared magnitude.
+  }
+
+  !public !abstract_method
+  !versioned(base="1.0.0", new="1.0.0")
+  fun sqrt(self) -> Self {
+    # The principal square root. A real's stops on a negative value; a complex
+    # number's always exists.
+    # @ret: The root.
+  }
+
+  !public !abstract_method
+  !versioned(base="1.0.0", new="1.0.0")
+  fun from_real(re: Real) -> Self {
+    # A real number as this type (with no imaginary part).
+    # @let re: The real value.
+    # @ret: The value as this type.
+  }
+
+  !public !abstract_method
+  !versioned(base="1.0.0", new="1.0.0")
+  fun real(self) -> Real {
+    # The real part: the number itself for a real.
+    # @ret: The real part.
+  }
+}
