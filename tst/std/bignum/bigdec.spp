@@ -1,0 +1,91 @@
+# Coverage for "std::bignum::bigdec": exact sums and products, quotients to a precision (half to even), rounding,
+# parsing and formatting. Expected quotients are Python's `decimal` at the same precision and rounding.
+
+use std::bignum::bigdec::BigDec
+
+fun dec(text: &StrView) -> BigDec {
+  ret BigDec::try_from(text).unwrap()
+}
+
+fun expect_text(actual: Str, expected: &StrView, msg: &StrView) -> Void {
+  std::debug::assert(actual.starts_with(&expected) and actual.len() == expected.len(), msg)
+}
+
+!test(group="std/bignum/bigdec")
+fun test_parse_and_format() -> Void {
+  expect_text(std::format::format("{}", dec("12.345")), "12.345", "as written")
+  expect_text(std::format::format("{}", dec("-0.05")), "-0.05", "leading zeros after the point")
+  expect_text(std::format::format("{}", dec(".25")), "0.25", "no digits before the point")
+  expect_text(std::format::format("{}", dec("1.5e3")), "1500", "a positive exponent")
+  expect_text(std::format::format("{}", dec("15E-4")), "0.0015", "a negative exponent")
+  expect_text(std::format::format("{}", dec("123456789012345678901234567890.5")), "123456789012345678901234567890.5", "past a machine word")
+  std::debug::assert(BigDec::try_from("1.2.3").is_none(), "two points")
+  std::debug::assert(BigDec::try_from("-").is_none(), "no digits")
+  std::debug::assert(BigDec::try_from("1e").is_none(), "no exponent digits")
+}
+
+!test(group="std/bignum/bigdec")
+fun test_format_precision() -> Void {
+  expect_text(std::format::format("{:.2}", dec("3.14159")), "3.14", "rounded")
+  expect_text(std::format::format("{:.2}", dec("2.5")), "2.50", "padded")
+  expect_text(std::format::format("{:.1}", dec("0.25")), "0.2", "half to even, down")
+  expect_text(std::format::format("{:.1}", dec("0.35")), "0.4", "half to even, up")
+  expect_text(std::format::format("{:>8.1}", dec("-1.25")), "    -1.2", "width and sign")
+}
+
+!test(group="std/bignum/bigdec")
+fun test_exact_arithmetic() -> Void {
+  std::debug::assert(dec("0.1") + dec("0.2") == dec("0.3"), "0.1 + 0.2 is exactly 0.3")
+  std::debug::assert(dec("1.5") - dec("2.25") == dec("-0.75"), "across zero")
+  std::debug::assert(dec("12.345") * dec("-0.2") == dec("-2.469"), "a product")
+  std::debug::assert(dec("1e20") * dec("1e-20") == BigDec::one(), "scales add")
+}
+
+!test(group="std/bignum/bigdec")
+fun test_numeric_comparison() -> Void {
+  std::debug::assert(dec("1.0") == dec("1.00") and dec("1.0") == BigDec::one(), "trailing zeros do not matter")
+  std::debug::assert(dec("1.5e1") == dec("15"), "nor does the exponent form")
+  std::debug::assert(dec("-0.001") < dec("0") and dec("0.1") > dec("0.099"), "ordered numerically")
+}
+
+!test(group="std/bignum/bigdec")
+fun test_division_to_the_default_precision() -> Void {
+  expect_text(std::format::format("{}", BigDec::one() / dec("3")), "0.3333333333333333333333333333333333", "1 / 3")
+  expect_text(std::format::format("{}", dec("2") / dec("3")), "0.6666666666666666666666666666666667", "2 / 3 rounds the last digit up")
+  expect_text(std::format::format("{}", dec("-10") / dec("7")), "-1.428571428571428571428571428571429", "a negative quotient")
+  expect_text(std::format::format("{}", BigDec::one() / dec("8")), "0.125", "an exact quotient stays exact")
+  expect_text(std::format::format("{}", dec("10") / dec("4")), "2.5", "trailing zeros dropped")
+}
+
+!test(group="std/bignum/bigdec")
+fun test_division_to_a_given_precision() -> Void {
+  expect_text(std::format::format("{}", dec("2").div_with(dec("8000"), 3_uz)), "0.00025", "small")
+  expect_text(std::format::format("{}", BigDec::one().div_with(dec("3"), 3_uz)), "0.333", "three digits")
+  expect_text(std::format::format("{}", BigDec::one().div_with(dec("8"), 2_uz)), "0.12", "a tie rounds to even (down)")
+  expect_text(std::format::format("{}", dec("3").div_with(dec("8"), 2_uz)), "0.38", "a tie rounds to even (up)")
+  expect_text(std::format::format("{}", dec("2").div_with(dec("3"), 1_uz)), "0.7", "past a tie")
+}
+
+!test(group="std/bignum/bigdec")
+fun test_rounding() -> Void {
+  std::debug::assert(dec("2.5").round(0_s64) == dec("2"), "2.5 to 2")
+  std::debug::assert(dec("3.5").round(0_s64) == dec("4"), "3.5 to 4")
+  std::debug::assert(dec("-2.5").round(0_s64) == dec("-2"), "-2.5 to -2")
+  std::debug::assert(dec("1234.5678").round(2_s64) == dec("1234.57"), "two places")
+  std::debug::assert(dec("1234.5678").round(-2_s64) == dec("1200"), "to the hundreds")
+  std::debug::assert(dec("-1.99").truncate(0_s64) == dec("-1"), "truncate toward zero")
+  std::debug::assert(dec("-7.9").trunc() == std::bignum::bigint::BigInt::from(-7_s32), "the integer part")
+  expect_text(std::format::format("{}", dec("1.500").normalize()), "1.5", "normalize drops trailing zeros")
+}
+
+!test(group="std/bignum/bigdec")
+fun test_assign_operators() -> Void {
+  let mut x = dec("1.5")
+  x += dec("0.25")
+  x -= dec("0.75")
+  x *= dec("3")
+  std::debug::assert(x == dec("3"), "(1.5 + 0.25 - 0.75) * 3")
+  x /= dec("4")
+  std::debug::assert(x == dec("0.75"), "/=")
+  std::debug::assert(x.neg() == dec("-0.75"), "neg")
+}
