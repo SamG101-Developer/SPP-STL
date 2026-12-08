@@ -1,142 +1,1998 @@
 use std::clone::Clone
+use std::complex::Complex
+use std::format::Format
+use std::format::FormatSpec
+use std::format::Formatter
+use std::io::StreamErr
+use std::iterator::Indexed
 use std::range::Range
 use std::mem::pointer::NonNull
 use std::num::bases::One
 use std::num::bases::Zero
+use std::num::complex_field::ComplexField
+use std::num::sized_floating_point::SizedFloatingPoint
+use std::ops::add::Add
+use std::ops::add::AddAssign
+use std::ops::div::Div
+use std::ops::div::DivAssign
+use std::ops::eq::Eq
 use std::ops::fwd::FwdMut
 use std::ops::fwd::FwdRef
+use std::ops::idx::IndexMut
+use std::ops::idx::IndexRef
+use std::ops::mul::Mul
+use std::ops::mul::MulAssign
+use std::ops::neg::Neg
+use std::ops::ord::Ord
+use std::ops::sub::Sub
+use std::ops::sub::SubAssign
 
+!public
 cls MatrixView[T, cmp n: USize, cmp m: USize] {
-  # Like Vec and Arr has a View, a Matrix has a corresponding MatrixView, so
-  # that lightweight operations don't need re-allocations.
-  # @type T: The matrix view's element type.
-  # @cmp n: The matrix view's width.
-  # @cmp m: The matrix view's height.
-  # @let pointer: The pointer in memory of the head of the matrix.
+  # A view of an n x m grid of elements somewhere in memory: a whole `Matrix`,
+  # or a row, column, block, diagonal or transposition of one. Element `(i, j)`
+  # is `i * row_stride + j * col_stride` elements on from the pointer, so a
+  # sub-view or a transposition is a new view, never a copy. Views are only
+  # handed out as borrows (`row_ref`, `col_mut`, ...), from a coroutine, so one
+  # never outlives what it views.
+  # @type T: The element type.
+  # @cmp n: The number of rows.
+  # @cmp m: The number of columns.
+  # @let pointer: Element `(0, 0)`.
+  # @let row_stride: The distance, in elements, from one row to the next.
+  # @let col_stride: The distance, in elements, from one column to the next.
 
-  !package
-  pointer: NonNull[Arr[T, m]]
+  !package pointer: NonNull[T]
+  !package row_stride: USize
+  !package col_stride: USize
 }
 
+!public
 cls Matrix[T, cmp n: USize, cmp m: USize] {
-  # The Matrix class is the stack-allocated, owned matrix type, with an n x m
-  # size. It forwards to the MatrixView type, sharing its operations.
-  # @type T: The matrix's element type.
-  # @cmp n: The matrix's width.
-  # @cmp m: The matrix's height.
-  # @let rows: The rows of elements inside the matrix.
+  # An owned n x m matrix, stored inline (on the stack), row-major. It forwards
+  # to `MatrixView`, so every view operation works on it directly. This works
+  # like `Vec[T]` forwarding to `View[T]` etc.
+  # @type T: The element type.
+  # @cmp n: The number of rows.
+  # @cmp m: The number of columns.
+  # @let rows: The n rows of m elements each.
 
-  !package
-  rows: Arr[Arr[T, m], n]
+  !package rows: Arr[Arr[T, m], n]
 }
 
+!public
 type VectorView[T, cmp n: USize] = MatrixView[T, n, 1_uz]
+
+!public
 type Vector[T, cmp n: USize] = Matrix[T, n, 1_uz]
 
-sup [T, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext FwdMut[MatrixView[T, n, m]] {
-  cor fwd_mut(&mut self) -> GenOnce[&mut MatrixView[T, n, m]] {
-    let mut view = MatrixView[T, n, m](pointer=self.rows.ptr())
-    gen &mut view
+sup [T, cmp n: USize, cmp m: USize] Matrix[T, n, m] {
+  !package
+  fun view(&self) -> MatrixView[T, n, m] {
+    # The whole matrix as a view. The rows are contiguous and an `Arr` has no
+    # padding, so element `(i, j)` is `i * m + j` elements from the first: the
+    # pointer to the first row is retyped to the first element.
+    let pointer = self.rows.ptr().erase_type().cast[T]()
+    ret MatrixView[T, n, m](pointer, row_stride=m, col_stride=1_uz)
   }
 }
 
 sup [T, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext FwdRef[MatrixView[T, n, m]] {
   cor fwd_ref(&self) -> GenOnce[&MatrixView[T, n, m]] {
-    let view = MatrixView[T, n, m](pointer=self.rows.ptr())
+    # Create an immutable view of the matrix, taking the address of the array
+    # and creating a View-like structure over it.
+    # @ret: An immutable borrow of a view over the matrix.
+
+    # View the matrix and yield a borrow of it. Activate with "&" into a
+    # function requiring "&MatrixView".
+    let view = self.view()
     gen &view
   }
 }
 
-sup [T: Zero, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Zero {
-  fun zero() -> Self {
-    ret Self(rows=Arr[Arr[T, m], n]::zero())
-  }
+sup [T, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext FwdMut[MatrixView[T, n, m]] {
+  cor fwd_mut(&mut self) -> GenOnce[&mut MatrixView[T, n, m]] {
+    # Create a mutable view of the matrix, taking the address of the array and
+    # creating a View-like structure of it.
+    # @ret: A mutable borrow of a view over the matrix.
 
-  fun is_zero(&self) -> Bool {
-    ret self.rows.iter_ref().all(|row: &Arr[T, m]| row.is_zero())
-  }
-}
-
-sup [T: One, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext One {
-  fun one() -> Self {
-    ret Self(rows=Arr[Arr[T, m], n]::one())
-  }
-
-  fun is_one(&self) -> Bool {
-    ret self.rows.iter_ref().all(|row: &Arr[T, m]| row.is_one())
+    # View the matrix and yield a borrow of it. Activate with "&mut" into a
+    # function requiring "&mut MatrixView".
+    let mut view = self.view()
+    gen &mut view
   }
 }
 
-sup [T, cmp n: USize, cmp m: USize] Matrix [T, n, m] {
+sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  # The sub-views are made by the `!package` functions, by value, for use inside
+  # std; the public coroutines hand them out as borrows. Todo: Is this safe?
+
+  !package
+  fun ptr_at(&self, i: USize, j: USize) -> NonNull[T] {
+    # The address of element `(i, j)`, bounds checked. Returned as a pointer
+    # here so that the public accessors can yield as "&" or "&mut". Todo: Should
+    # the normal "View" use this instead of an intrinsic? Safety.
+    # @let i: The ith row to inspect.
+    # @let j: The jth cell in the ith row.
+    # @ret: The value inside the cell.
+
+    # Do a length check, and then add the row and col strides to the pointer of
+    # the first element.
+    std::abort::abort_if(i >= n or j >= m, "matrix index out of range")
+    ret self.pointer.add(i * self.row_stride + j * self.col_stride)
+  }
+
+  !package
+  fun strided_view[cmp r: USize, cmp c: USize](
+    &self, i: USize, j: USize, row_stride: USize, col_stride: USize)
+    -> MatrixView[T, r, c] {
+    # The `r x c` view whose first element is `(i, j)` of this one, stepping by
+    # the given strides. Todo: Look into the safety of this.
+    # @cmp r: The new row count of the created matrix.
+    # @cmp c: The new col count of the created matrix.
+    # @let i: The row to start the stride from.
+    # @let j: The col to start the stride from.
+    # @let row_stride: The contiguous distance between rows.
+    # @let col_stride: The contiguous distance between cols.
+    # @ret: A matrix sub-view of the current view.
+
+    # Get the pointer of the target element using "i" and "j" (checked via
+    # "at"). This is the new view's starting address. Wrap it into a new view
+    # and pass the strides in.
+    let pointer = case r == 0_uz or c == 0_uz { self.pointer } else { self.ptr_at(i, j) }
+    ret MatrixView[T, r, c](pointer, row_stride, col_stride)
+  }
+
+  !package
+  fun row_view(&self, i: USize) -> MatrixView[T, 1_uz, m] {
+    # A row view is a stride view over an entire row, ie set the "r" to 1 and
+    # the number of columns "c" to the existing number of columns. This allows
+    # public facing functions to yield borrows of the views.
+    # @let i: The row to view over.
+    # @ret: The matrix view over a single row.
+
+    # Call the generalised strided view with the configs for starting at row "i"
+    # and column 0.
+    std::abort::abort_if(i >= n, "matrix row out of range")
+    ret self.strided_view[1_uz, m](i, 0_uz, self.row_stride, self.col_stride)
+  }
+
+  !package
+  fun col_view(&self, j: USize) -> MatrixView[T, n, 1_uz] {
+    # A col view is a strude view over an enture col, ie set the "c" to 1 and
+    # the number of rows 2r" to the existing number of rows. This allows public
+    # facing functions to yield borrows of the views.
+    # @let j: The column to view over.
+    # @ret: The matrix view over a single col.
+
+    # Call the generalised strided view with the configs for starting at column
+    # "j" and row 0.
+    std::abort::abort_if(j >= m, "matrix column out of range")
+    ret self.strided_view[n, 1_uz](0_uz, j, self.row_stride, self.col_stride)
+  }
+
+  !package
+  fun block_view[cmp r: USize, cmp c: USize](
+    &self, i: USize, j: USize) -> MatrixView[T, r, c] {
+    # The block view is effectively a multi-column multi-row view, providing a
+    # compile-time number of rows and columns, and runtime lengths. The general
+    # "sub view" which is a checked wrap around the strided view.
+    # @cmp r: The number of rows to cover.
+    # @cmp c: The number of cols to cover.
+    # @let i: The length of each row to limit to.
+    # @let j: The length of each col to limit to.
+    # @ret: The sub-view over this view.
+
+    # Check the lengths or the rows and columns are safe, and form the strided
+    # view over the matrix for this configuration.
+    std::abort::abort_if(i + r > n or j + c > m, "matrix block out of range")
+    ret self.strided_view[r, c](i, j, self.row_stride, self.col_stride)
+  }
+
+  !package
+  fun transposed_view(&self) -> MatrixView[T, m, n] {
+    # The same elements with the strides swapped: `(i, j)` here is `(j, i)`
+    # there. This is a mtrix-wide view so none of the other configs need to
+    # change, everything is just reflected.
+    # @ret: The view flipped diagonally.
+
+    # Call the strided view will "m" and "n" flipped, and the strides inversed
+    # to cover the whole matrix but inverted.
+    ret MatrixView[T, m, n](
+      pointer=self.pointer, row_stride=self.col_stride, col_stride=self.row_stride)
+  }
+
+  !public
+  cor row_ref(&self, i: USize) -> GenOnce[&MatrixView[T, 1_uz, m]] {
+    # The public accessor to view one row immutably. This is a matrix view for
+    # row `i`, as a `1 x m` view.
+    # @let i: The index of the row to view over.
+    # @ret: The immutable borrow over the row.
+
+    # Wrap the generalised row view in an immutable borrow, and yield from this
+    # coroutine.
+    let view = self.row_view(i)
+    gen &view
+  }
+
+  !public
+  cor row_mut(&mut self, i: USize) -> GenOnce[&mut MatrixView[T, 1_uz, m]] {
+    # The public accessor to view one row mutably. This is a matrix view for row
+    # `i`, as a `1 x m` view.
+    # @let i: The index of the row to view over.
+    # @ret: The mutable borrow over the row.
+
+    # Wrap the generalised row view in a mutable borrow, and yield from this
+    # coroutine.
+    let mut view = self.row_view(i)
+    gen &mut view
+  }
+
+  !public
+  cor col_ref(&self, j: USize) -> GenOnce[&MatrixView[T, n, 1_uz]] {
+    # The public accessor to view one row immutably. This is a matrix view for
+    # col `j`, as a `n x 1` view.
+    # @let j: The index of the column to view over.
+    # @ret: The immutable borrow over the row.
+
+    # Wrap the generalised column view in an immutable borrow, and yield from
+    # this coroutine.
+    let view = self.col_view(j)
+    gen &view
+  }
+
+  !public
+  cor col_mut(&mut self, j: USize) -> GenOnce[&mut MatrixView[T, n, 1_uz]] {
+    # The public accessor to view one row mutably. This is a matrix view for col
+    # `j`, as a `n x 1` view.
+    # @let j: The index of the column to view over.
+    # @ret: The mutable borrow over the row.
+
+    # Wrap the generalised column view in a mutable borrow, and yield from
+    # this coroutine.
+    let mut view = self.col_view(j)
+    gen &mut view
+  }
+
+  !public
+  cor block_ref[cmp r: USize and r <= n, cmp c: USize and c <= m](
+    &self, i: USize, j: USize) -> GenOnce[&MatrixView[T, r, c]] {
+    # The public accessor to view a block immutably. This is a matrix view for
+    # row `i` and col `j`, as a `r x c` view.
+    # @cmp r: The number of rows to view.
+    # @cmp c: The number of cols to view.
+    # @let i: The length of each row.
+    # @let j: The length of each col.
+    # @ret: The immutable borrow over the block.
+
+    # Wrap the generalised block view in an immutable borrow, and yield from
+    # this coroutine.
+    let view = self.block_view[r, c](i, j)
+    gen &view
+  }
+
+  !public
+  cor block_mut[cmp r: USize and r <= n, cmp c: USize and c <= m](
+    &mut self, i: USize, j: USize) -> GenOnce[&mut MatrixView[T, r, c]] {
+    # The public accessor to view a block mutably. This is a matrix view for row
+    # `i` and col `j`, as a `r x c` view.
+    # @cmp r: The number of rows to view.
+    # @cmp c: The number of cols to view.
+    # @let i: The length of each row.
+    # @let j: The length of each col.
+    # @ret: The mutable borrow over the block.
+
+    # Wrap the generalised block view in a mutable borrow, and yield from this
+    # coroutine.
+    let mut view = self.block_view[r, c](i, j)
+    gen &mut view
+  }
+
+  !public
+  cor transposed_ref(&self) -> GenOnce[&MatrixView[T, m, n]] {
+    # The public accessor to view a transposition of the entire matrix
+    # immutably.
+    # @ret: The immutable borrow over the transposition.
+
+    # Wrap the generalised tranpose view in aim mutable borrow, and yield from
+    # this coroutine.
+    let view = self.transposed_view()
+    gen &view
+  }
+
+  !public
+  cor transposed_mut(&mut self) -> GenOnce[&mut MatrixView[T, m, n]] {
+    # The public accessor to view a transposition of the entire matrix mutably.
+    # @ret: The mutable borrow over the transposition.
+
+    # Wrap the generalised tranpose view in a mutable borrow, and yield from
+    # this coroutine.
+    let mut view = self.transposed_view()
+    gen &mut view
+  }
+}
+
+sup [T, cmp n: USize] MatrixView[T, n, n] {
+  # Additional methods for square matrixes, involving diagonals.
+
+  !package
+  fun diagonal_view(&self) -> MatrixView[T, n, 1_uz] {
+    # A diagonal view is a stride view over an entire diagonal, ie set the "c"
+    # to 1 and the number of rows "c" to the existing number of rows (coalesce
+    # the diagonal into a column). This allows public facing functions to yield
+    # borrows of the views.
+
+    # One row and one column on per step.
+    ret self.strided_view[n, 1_uz](
+      0_uz, 0_uz, self.row_stride + self.col_stride, self.col_stride)
+  }
+
+  !public
+  cor diagonal_ref(&self) -> GenOnce[&MatrixView[T, n, 1_uz]] {
+    # The public accessor to view the diagonal immutably. This is a matrix view
+    # for the diagonal, coalesced as a `1 x n` view.
+    # @ret: The immutable borrow over the row.
+
+    # Wrap the generalised diagonal view in an immutable borrow, and yield from
+    # this coroutine.
+    let view = self.diagonal_view()
+    gen &view
+  }
+
+  !public
+  cor diagonal_mut(&mut self) -> GenOnce[&mut MatrixView[T, n, 1_uz]] {
+    # The public accessor to view the diagonal mutably. This is a matrix view
+    # for the diagonal, coalesced as a `1 x n` view.
+    # @ret: The mutable borrow over the row.
+
+    # Wrap the generalised diagonal view in a mutable borrow, and yield from
+    # this coroutine.
+    let mut view = self.diagonal_view()
+    gen &mut view
+  }
+}
+
+sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] ext IndexRef[T, (USize, USize)] {
+  cor index_ref(&self, index: (USize, USize)) -> Indexed[&T] {
+    # Do 2-way immutable indexing using a tuple as the index key. This uses the
+    # row and col index into the pointer.
+    # @let index: The index pair to add to the pointer.
+    # @ret: A view of the element at the `(i, j)` position.
+
+    # Destructure the row and column from the index pair, get the element at the
+    # position, and yield an immutable borrow to it.
+    let (i, j) = index
+    let pointer = self.ptr_at(i, j)
+    gen &pointer
+  }
+}
+
+sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] ext IndexMut[T, (USize, USize)] {
+  cor index_mut(&mut self, index: (USize, USize)) -> Indexed[&mut T] {
+    # Do 2-way mutable indexing using a tuple as the index key. This uses the
+    # row and col index into the pointer.
+    # @let index: The index pair to add to the pointer.
+    # @ret: A view of the element at the `(i, j)` position.
+
+    # Destructure the row and column from the index pair, get the element at the
+    # position, and yield an mutable borrow to it.
+    let (i, j) = index
+    let mut pointer = self.ptr_at(i, j)
+    gen &mut pointer
+  }
+}
+
+sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  cor get_ref(&self, i: USize, j: USize) -> Indexed[&T or None] {
+    # A borrow of element `(i, j)`, or `None` if it is out of range: the checked
+    # form of `[(i, j)]`, as `View::get_ref`.
+    # @let i: The row.
+    # @let j: The column.
+    # @ret: An `Indexed` once-generator yielding the borrow, or `None`.
+    gen case i >= n or j >= m { None } else { self[(i, j)] }
+  }
+
+  !public
+  cor get_mut(&mut self, i: USize, j: USize) -> Indexed[&mut T or None] {
+    # A mutable borrow of element `(i, j)`, or `None` if it is out of range: the
+    # checked form of `[mut (i, j)]`, as `View::get_mut`.
+    # @let i: The row.
+    # @let j: The column.
+    # @ret: An `Indexed` once-generator yielding the borrow, or `None`.
+    gen case i >= n or j >= m { None } else { self[mut (i, j)] }
+  }
+}
+
+sup [T: Clone, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun fill(&mut self, val: T) -> Void {
+    # Sets every element to a clone of `val`, dropping the old ones, as
+    # `Arr::fill`. On a row, column or block, only that part is filled.
+    # @let val: The value to clone into every element.
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        self[mut (i, j)]@ = val.clone()
+      }
+    }
+  }
+}
+
+sup [T, cmp n: USize, cmp m: USize] Matrix[T, n, m] {
+  !public
   fun from_rows(rows: Arr[Arr[T, m], n]) -> Self {
+    # Create a matrix from the rows. These can directly be placed into a matrix
+    # (equivalent storage), and returned.
+    # @let rows: The rows arrays.
+    # @ret: The matrix with the rows loaded in.
+
+    # Wrap the rows and return the matrix.
     ret Self(rows)
   }
 
+  !public
   fun from_cols(cols: Arr[Arr[T, n], m]) -> Self {
+    # Create a matrix from the cols. This required pretending the columns are
+    # rows, creating an incorrect matrix, and then transposing it to be correct.
+    # @let cols: The columns arrays.
+    # @ret: The matrix wsith the columns loaded in.
+
+    # Wrap the rows, transpose the matrix and return it.
     ret Matrix[T, m, n]::from_rows(cols).into_transposed()
   }
 
   !public
   fun into_transposed(self) -> Matrix[T, m, n] {
     # Moves each element to its transposed slot, so no clone is needed. The
-    # output starts zero-filled, and each element is written through a pointer,
-    # so the zeroed bytes are never dropped as if they were a `T`.
+    # output starts zero-filled, which `T` allows (a `T` whose zero is not a
+    # valid value, one holding a `NonNull`, is E139 here), so each assignment
+    # drops a valid zero.
+    # @ret: The transposed matrix, with the elements moved.
+
+    # Create an empty transposed array storage to move elements into.
     let mut out = Arr[Arr[T, n], m]()
-    let mut i = 0_uz
-    loop row in self.rows.iter_mov() {
-      let mut j = 0_uz
-      loop elem in row.iter_mov() {
-        NonNull[T]::from_mut(out[mut j][mut i]).write(elem)
-        j += 1_uz
+    loop (i, row) in self.rows.iter_mov().enumerate() {
+      loop (j, elem) in row.iter_mov().enumerate() {
+        out[mut j][mut i]@ = elem
       }
-      i += 1_uz
     }
     ret Matrix[T, m, n](rows=out)
   }
 }
 
-sup [T: Zero and One, cmp n: USize] Matrix [T, n, n] {
-  fun from_identity() -> Self {
-    # Every row is n wide, so no row is built from parts of varying sizes:
-    # start from all zeros and write a one down the diagonal.
-    let mut rows = Arr[Arr[T, n], n]::zero()
-    loop i in Range::between(0_uz, n) {
-      rows[mut i][mut i]@ = T::one()
-    }
-    ret Self::from_rows(rows)
-  }
-}
-
-sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
-  !package
-  fun rows(&self) -> View[Arr[T, m]] {
-    # The n rows as one view: they are contiguous from the pointer.
-    ret View[Arr[T, m]](pointer=self.pointer, length=n)
-  }
-}
-
-sup [T: Clone, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+sup [T: Clone, cmp n: USize, cmp m: USize] Matrix[T, n, m] {
   !public
-  fun transpose(&self) -> Matrix[T, m, n] {
-    ret Matrix::from(self).into_transposed()
+  fun new_filled(val: T) -> Self {
+    # Build a matrix where every element is a clone of `val`. Todo: Can we use
+    # Arr::fill here?
+    # @let val: The value to clone into every slot in the matrix.
+    # @ret: The filled matrix, containing the cloned value.
+
+    # Create an empty array storage and fill every slot with a clone of the
+    # value.
+    let mut out = Arr[Arr[T, m], n]()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        out[mut i][mut j]@ = val.clone()
+      }
+    }
+    ret Self(rows=out)
   }
 }
 
-sup [T: Clone, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Clone {
-  fun clone(&self) -> Self {
-    ret Self(rows=self.rows.clone())
+sup [T, cmp n: USize, cmp m: USize] Matrix[T, n, m] {
+  !public
+  fun from_fn[F: FunMut[(USize, USize), T]](mut f: F) -> Self {
+    # Build a matrix from a generator function that accepts two indexed in the
+    # parameters, and produce an element for each slot. Works like the function
+    # in the `Arr` class.
+    # @type F: The type of the generator function.
+    # @let f: The generator function; indexes in, value out.
+    # @ret: The filled matrix, from the generator.
+
+    # Element `(i, j)` is `f(i, j)`, called in row-major order.
+    let mut out = Arr[Arr[T, m], n]()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        out[mut i][mut j]@ = f(i, j)
+      }
+    }
+    ret Self(rows=out)
+  }
+}
+
+sup [T: Zero, cmp n: USize] Matrix[T, n, n] {
+  !public
+  fun from_diagonal(diagonal: Arr[T, n]) -> Self {
+    # For a square matrix, build it from a diagonal, with every other element
+    # set to the "zero" for the type.
+    # @let diagonal: The diagonal to inject into the matrix.
+    # @ret: The filled matrix, zeroed and with the diagonal.
+
+    # A square matrix with `diagonal` down its diagonal and zeros elsewhere.
+    let mut rows = Arr[Arr[T, n], n]::zero()
+    let mut i = 0_uz
+    loop elem in diagonal.iter_mov() {
+      rows[mut i][mut i]@ = elem
+      i += 1_uz
+    }
+    ret Self(rows)
   }
 }
 
 sup [T: Clone, cmp n: USize, cmp m: USize] Matrix[T, n, m] {
   !public
   fun from(that: &MatrixView[T, n, m]) -> Self {
-    # A view has no rows of its own to clone, only the pointer to them.
-    let rows = that.rows()
+    # BLAS: COPY (Copy a Vector). Build a matrix from a view, by cloning every
+    # element into the owned matrix. This is a pure clone.
+    # @let that: The view to clone the elements from.
+    # @ret: The filled matrix, from the view.
+
+    # A copy of any view, strided or transposed, cloning each element.
     let mut out = Arr[Arr[T, m], n]()
     loop i in Range::between(0_uz, n) {
-      NonNull[Arr[T, m]]::from_mut(out[mut i]).write(rows[i].clone())
+      loop j in Range::between(0_uz, m) {
+        out[mut i][mut j]@ = that[(i, j)].clone()
+      }
     }
     ret Self(rows=out)
+  }
+}
+
+sup [T: Zero, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Zero {
+  fun zero() -> Self {
+    # A "zeroed" matrix is just a matrix wrap around the zeroed array.
+    # @ret: The zeroed matrix.
+
+    # Use the array's equivalent method.
+    ret Self(rows=Arr[Arr[T, m], n]::zero())
+  }
+
+  fun is_zero(&self) -> Bool {
+    # A matrix is "zeroed" if all the rows themselved are "zeroed", so just
+    # check with each row.
+    # @ret: If the matrix is zeroed or not.
+
+    # Use the array's equivalent method.
+    ret self.rows.iter_ref().all(|row: &Arr[T, m]| row.is_zero())
+  }
+}
+
+sup [T: Zero and One, cmp n: USize] Matrix[T, n, n] {
+  !public
+  fun identity() -> Self {
+    # Ones on the diagonal, zeros elsewhere. Every row is n wide, so start from
+    # all zeros and write a one down the diagonal.
+    # @ret: The identity matrix.
+
+    # Build a zeroed matrix, then fill the diagonal with the "one"s.
+    let mut rows = Arr[Arr[T, n], n]::zero()
+    loop i in Range::between(0_uz, n) {
+      rows[mut i][mut i]@ = T::one()
+    }
+    ret Self(rows)
+  }
+}
+
+sup [T: Zero and One, cmp n: USize] Matrix[T, n, n] ext One {
+  fun one() -> Self {
+    # The multiplicative identity, so only for a square matrix: `a * one()` is
+    # `a`. A matrix of all ones is `new_filled(T::one())`.
+    # @ret: The identitiy matrix for this square matrix.
+
+    # Reuse the identity matrix.
+    ret Self::identity()
+  }
+
+  fun is_one(&self) -> Bool {
+    # A matrix is the identity matrix if the diagonal is "one"s, and every other
+    # element is the "zero" value.
+    # @ret: If the matrix is the identity matrix.
+
+    # For every index pair, check matching i/j for 1, and every other cell for
+    # 0.
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, n) {
+        let fits = case i == j { self.rows[i][j].is_one() } else { self.rows[i][j].is_zero() }
+        case fits.not { ret false }
+      }
+    }
+    ret true
+  }
+}
+
+sup [T: Copy, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Copy {
+  # A matrix is copyable if all of its elements are. This works because an array
+  # follows the same convention.
+}
+
+sup [T: Clone, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Clone {
+  fun clone(&self) -> Self {
+    # BLAS: COPY (Copy a Vector). To clone a matrix, clone every row inside the
+    # matrix. As arrays support the same behaviour, follow the clones down.
+    # @ret: A duplicate of this matrix, with every wlement having run its
+    #   `.clone` path.
+
+    # Hook into the array's clone.
+    ret Self(rows=self.rows.clone())
+  }
+}
+
+sup [T: Eq, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Eq {
+  fun eq(&self, that: &Self) -> Bool {
+    # Two matrixes are equal when their rows are equal, which in turn uses
+    # element-wise comparisons. This requires `T` to implement the `Eq` trait
+    # too.
+    # @let that: The other matrix to compare against.
+    # @ret: If the two matrixes are equal or not.
+
+    # Simple array comparison.
+    ret self.rows == that.rows
+  }
+}
+
+sup [T: Clone, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun transpose(&self) -> Matrix[T, m, n] {
+    # The transpose as a new matrix: a copy of the transposed view. This is
+    # different to the "into_transpose" which consumes the matrix itself. This
+    # transpose clones the elements into their new spot.
+    # @ret: The transposed matrix, cloning the elements.
+
+    # Create a transposed view and clone it into a new Matrix.
+    let view = self.transposed_view()
+    ret Matrix[T, m, n]::from(&view)
+  }
+}
+
+sup [T: Clone, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun map[U, F: FunMut[(T,), U]](&self, mut f: F) -> Matrix[U, n, m] {
+    # A new matrix created by mapping each element through the `f` function.
+    # This required clonable elements as this matrix is left in a normal valid
+    # state, and each element is cloned through the mapping function.
+    # @type U: The output type of the function mapper. Could go U32->F32 etc.
+    # @type F: The mapping function type, accepting T, outputting U.
+    # @let f: The mapping function to clone each element through.
+    # @ret: The mapped matrix.
+
+    # Create an array, and clone each element through the mapping function,
+    # inserting it into the matrix.
+    let mut out = Arr[Arr[U, m], n]()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        out[mut i][mut j]@ = f(self[(i, j)].clone())
+      }
+    }
+    ret Matrix[U, n, m](rows=out)
+  }
+
+  !public
+  fun zip_map[U: Clone, V, F: FunMut[(T, U), V]](
+    &self, that: &MatrixView[U, n, m], mut f: F) -> Matrix[V, n, m] {
+    # Zip two matrixes together using a zip function. This is used by the next
+    # set of arithmetic functions to easily combine matrixes.
+    # @type U: The element type of the other matrix.
+    # @type V: The output type of the zip-map function.
+    # @type F: The function type of the zip-map function.
+    # @let that: The second matrix, to zip into this one.
+    # @let f: The zip-map function used to combine the two matrixes.
+    # @ret: The final output matrix, created by zipping the other two.
+
+    # A new matrix of `f` of each pair of elements in the same place.
+    let mut out = Arr[Arr[V, m], n]()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        out[mut i][mut j]@ = f(self[(i, j)].clone(), that[(i, j)].clone())
+      }
+    }
+    ret Matrix[V, n, m](rows=out)
+  }
+
+  !public
+  fun map_in_place[F: FunMut[(T,), T]](&mut self, mut f: F) -> Void {
+    # Replaces each element `x` with `f(x)`, through the view. Mutates elements
+    # in place, effectively a `for_each`.
+    # @type F: The function type of the mapping function.
+    # @let f: The T->T mapping function (output type must match).
+    # @ret: Nothing, as mutation is in-place.
+
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        self[mut (i, j)]@ = f(self[(i, j)].clone())
+#         let mut p = self.ptr_at(i, j)
+#         p.write(f(p.read()))
+      }
+    }
+  }
+
+  !public
+  fun zip_in_place[U: Clone, F: FunMut[(T, U), T]](
+    &mut self, that: &MatrixView[U, n, m], mut f: F) -> Void {
+    # Replaces each element `x` with `f(x, y)`, `y` the element of `that` in the
+    # same place.
+    # @type U: The element type of the second matrix.
+    # @type F: The function type of the zip-map function.
+    # @let that: The second matrix to zip into this one, in-place.
+    # @let f: The zip-map function (T, U)->T.
+    # @ret: Nothing, as zip-mutation is in-place.
+
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        self[mut (i, j)]@ = f(self[(i, j)].clone(), that[(i, j)].clone())
+      }
+    }
+  }
+}
+
+sup [T: Clone and Mul, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun cwise_mul(&self, that: &MatrixView[T, n, m]) -> Matrix[T, n, m] {
+    # The elementwise (Hadamard) product; `*` of two matrices is the matrix
+    # product.
+    # @let that: The other matrix to multiply into this one.
+    # @ret: The output matrix.
+
+    # Zip the two matrixes together with the "*" operator.
+    ret self.zip_map(that, |a: T, b: T| a * b)
+  }
+}
+
+sup [T: Clone and Div, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun cwise_div(&self, that: &MatrixView[T, n, m]) -> Matrix[T, n, m] {
+    # The elementwise quotient. This is a zipping of the two matrixes using the
+    # `/` operator, and `T` is constrained to `Div` so the output will be `T`.
+    # @let that: The other matrix to divide from this one.
+    # @ret: The output matrix.
+
+    # Zip the two matrixes together with the "/" operator.
+    ret self.zip_map(that, |a: T, b: T| a / b)
+  }
+}
+
+sup [T: Clone and Ord, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun cwise_min(&self, that: &MatrixView[T, n, m]) -> Matrix[T, n, m] {
+    # The minimum matrix on a per-element bases. Zip the matrixes together where
+    # the minimum value per matrix is chosen.
+    # @let that: The second matrix to choose elements from.
+    # @ret: The output matrix.
+
+    # The smaller of each pair of elements.
+    ret self.zip_map(that, |a: T, b: T| a.min(b))
+  }
+
+  !public
+  fun cwise_max(&self, that: &MatrixView[T, n, m]) -> Matrix[T, n, m] {
+    # The maximum matrix on a per-element bases. Zip the matrixes together where
+    # the maximum value per matrix is chosen.
+    # @let that: The second matrix to choose elements from.
+    # @ret: The output matrix.
+
+    # The larger of each pair of elements.
+    ret self.zip_map(that, |a: T, b: T| a.max(b))
+  }
+}
+
+sup [T: Clone and Add, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Add {
+  fun add(self, that: Self) -> Self {
+    # BLAS: AXPY (Scalar Times Vector Plus Vector), with `alpha = 1`.
+    ret self.view().zip_map(&that.view(), |a: T, b: T| a + b)
+  }
+}
+
+sup [T: Clone and Sub, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Sub {
+  fun sub(self, that: Self) -> Self {
+    # BLAS: AXPY (Scalar Times Vector Plus Vector), with `alpha = -1`.
+    ret self.view().zip_map(&that.view(), |a: T, b: T| a - b)
+  }
+}
+
+sup [T: Clone and Neg, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Neg {
+  fun neg(self) -> Self {
+    ret self.view().map(|a: T| a.neg())
+  }
+}
+
+sup [T: Clone and Mul, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Mul[T] {
+  fun mul(self, that: T) -> Self {
+    # BLAS: SCAL (Scale a Vector by a Scalar), with `alpha = that`, through the
+    # view's `scale`.
+    let mut out = self
+    let mut view = out.view()
+    view.scale(that)
+    ret out
+  }
+}
+
+sup [T: Clone and Div, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Div[T] {
+  # Todo: `/` is by a scalar zip with `new_filled(that)`, a temporary, rather
+  # than map with a closure capturing `that`: by value the closure is not
+  # `FunMut`, and by borrow (`caps &that`) the result is E85, the borrow taken
+  # as escaping into `map`'s returned matrix, which holds only `T`s.
+
+  fun div(self, that: T) -> Self {
+    # BLAS: SCAL (Scale a Vector by a Scalar), dividing each element by `that`.
+    ret self.view().zip_map(&Self::new_filled(that).view(), |a: T, b: T| a / b)
+  }
+}
+
+sup [T: Clone and Add, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext AddAssign {
+  fun add_assign(&mut self, that: Self) -> Void {
+    # BLAS: AXPY (Scalar Times Vector Plus Vector), with `alpha = 1`.
+    let mut view = self.view()
+    view.zip_in_place(&that.view(), |a: T, b: T| a + b)
+  }
+}
+
+sup [T: Clone and Sub, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext SubAssign {
+  fun sub_assign(&mut self, that: Self) -> Void {
+    # BLAS: AXPY (Scalar Times Vector Plus Vector), with `alpha = -1`.
+    let mut view = self.view()
+    view.zip_in_place(&that.view(), |a: T, b: T| a - b)
+  }
+}
+
+sup [T: Clone and Mul, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext MulAssign[T] {
+  fun mul_assign(&mut self, that: T) -> Void {
+    # BLAS: SCAL (Scale a Vector by a Scalar), with `alpha = that`, through the
+    # view's `scale`.
+    let mut view = self.view()
+    view.scale(that)
+  }
+}
+
+sup [T: Clone and Div, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext DivAssign[T] {
+  fun div_assign(&mut self, that: T) -> Void {
+    # BLAS: SCAL (Scale a Vector by a Scalar), dividing each element by `that`.
+    let mut view = self.view()
+    view.zip_in_place(&Self::new_filled(that).view(), |a: T, b: T| a / b)
+  }
+}
+
+sup [T: Clone and Zero and One and Add and Mul, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun add_product[cmp p: USize](&mut self, alpha: T, a: &MatrixView[T, n, p], b: &MatrixView[T, p, m]) -> Void {
+    # BLAS: GEMM (General Matrix-Matrix Multiply). `self += alpha * a * b`, with
+    # no temporary for the product (using gemm's accumulate form; with `b` a
+    # vector, gemv's). `self` must not overlap `a` or `b`, which the borrows
+    # already ensure.
+    # @cmp p: The columns in the `a` matrix, and rows in the `b` matrix.
+    # @let alpha: The scalar involved in the multiplication.
+    # @let a: Matrix A to multiply.
+    # @let b: Matrix B to multiply.
+    # @ret: The output matrix.
+
+    loop i in Range::between(0_uz, n) {
+      loop q in Range::between(0_uz, p) {
+        let scaled = alpha.clone() * a[(i, q)].clone()
+        loop j in Range::between(0_uz, m) {
+          self[mut (i, j)]@ = self[(i, j)].clone() + scaled.clone() * b[(q, j)].clone()
+        }
+      }
+    }
+  }
+
+  !public
+  fun matmul[cmp p: USize](&self, that: &MatrixView[T, m, p]) -> Matrix[T, n, p] {
+    # BLAS: GEMM (General Matrix-Matrix Multiply), with `alpha = 1` and `beta =
+    # 0`. The matrix product: an n x p matrix. `*` on `Matrix` is this. This is
+    # the normal row/col product.
+    # @cmp p: The number of columns in the rhs matrix. Used in the final matrix
+    #   size too.
+    # @let that: The second matrix to multiply against this one.
+    # @ret: The multiplied matrix solution.
+
+    # Create a new "out" matrix, and mutate it with the multiplication of the
+    # "self" and "that" matrixes.
+    let mut out = Matrix[T, n, p]::zero()
+    let mut view = out.view()
+    view.add_product(T::one(), self, that)
+    ret out
+  }
+
+  !public
+  fun add_outer(&mut self, alpha: T, x: &MatrixView[T, n, 1_uz], y: &MatrixView[T, m, 1_uz]) -> Void {
+    # BLAS: GER (General Matrix Rank-1 Update), unconjugated (GERU for complex
+    # elements). `self += alpha * x * y^T`: the outer product of the two
+    # vectors, scaled and added to the existing matrix.
+    # @let alpha: The scalar multiplier.
+    # @let x: The column vector, one element per row of `self`.
+    # @let y: The vector, one element per column of `self`.
+
+    loop i in Range::between(0_uz, n) {
+      let scaled = alpha.clone() * x[(i, 0_uz)].clone()
+      loop j in Range::between(0_uz, m) {
+        self[mut (i, j)]@ = self[(i, j)].clone() + scaled.clone() * y[(j, 0_uz)].clone()
+      }
+    }
+  }
+
+  !public
+  fun gram(&self) -> Matrix[T, n, n] {
+    # BLAS: SYRK (Symmetric Rank-K Update of a Matrix), with `alpha = 1` and
+    # `beta = 0`. `self * self^T`, through `add_gram`, which computes one
+    # triangle and mirrors it. Unconjugated, so for complex elements this is not
+    # HERK's `self * self^H`.
+    # @ret: The n x n symmetric product.
+
+    let mut out = Matrix[T, n, n]::zero()
+    let mut view = out.view()
+    view.add_gram(T::one(), self)
+    ret out
+  }
+
+  !public
+  fun add_scaled(&mut self, alpha: T, x: &MatrixView[T, n, m]) -> Void {
+    # BLAS: AXPY (Scalar Times Vector Plus Vector). `self += alpha * x`,
+    # elementwise, with no temporary for the scaled `x`. `+=` on `Matrix` is
+    # this with `alpha = 1`.
+    # @let alpha: The scalar multiplier.
+    # @let x: The matrix to scale and add.
+
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        self[mut (i, j)]@ = self[(i, j)].clone() + alpha.clone() * x[(i, j)].clone()
+      }
+    }
+  }
+
+  !public
+  fun dot(&self, that: &MatrixView[T, n, m]) -> T {
+    # BLAS: DOT (Dot Product), unconjugated (DOTU for complex elements). The sum
+    # of the elementwise products, over every element: for vectors, `x^T y`.
+    # @let that: The other operand, the same shape.
+    # @ret: The sum of `self[(i, j)] * that[(i, j)]` (zero for an empty view).
+
+    let mut acc = T::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        acc = acc + self[(i, j)].clone() * that[(i, j)].clone()
+      }
+    }
+    ret acc
+  }
+}
+
+sup [T: Clone and Zero and One and Add and Mul, cmp n: USize] MatrixView[T, n, n] {
+  !public
+  fun add_gram[cmp k: USize](&mut self, alpha: T, a: &MatrixView[T, n, k]) -> Void {
+    # BLAS: SYRK (Symmetric Rank-K Update of a Matrix), with `beta = 1`. `self
+    # += alpha * a * a^T`, computing each product once for the lower triangle
+    # and adding it to both halves, so a symmetric `self` stays symmetric.
+    # Unconjugated, so for complex elements this is not HERK.
+    # @cmp k: The columns in `a`: the rank of the update.
+    # @let alpha: The scalar multiplier.
+    # @let a: The n x k matrix whose product with its transpose is added.
+
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, i + 1_uz) {
+        let mut acc = T::zero()
+        loop q in Range::between(0_uz, k) {
+          acc = acc + a[(i, q)].clone() * a[(j, q)].clone()
+        }
+        let scaled = alpha.clone() * acc
+        case i != j {
+          self[mut (j, i)]@ = self[(j, i)].clone() + scaled.clone()
+        }
+        self[mut (i, j)]@ = self[(i, j)].clone() + scaled
+      }
+    }
+  }
+}
+
+sup [T: Clone and Mul, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun scale(&mut self, alpha: T) -> Void {
+    # BLAS: SCAL (Scale a Vector by a Scalar). `self *= alpha`, elementwise and
+    # in place, so it works on a block, row or column of a larger matrix. `*=`
+    # on `Matrix` is this.
+    # @let alpha: The scalar multiplier.
+
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        self[mut (i, j)]@ = self[(i, j)].clone() * alpha.clone()
+      }
+    }
+  }
+}
+
+sup [T: Clone and Zero and One and Add and Mul, cmp n: USize, cmp m: USize, cmp p: USize] Matrix[T, n, m] ext Mul[Matrix[T, m, p], Matrix[T, n, p]] {
+  fun mul(self, that: Matrix[T, m, p]) -> Matrix[T, n, p] {
+    # BLAS: GEMM (General Matrix-Matrix Multiply), with `alpha = 1` and `beta =
+    # 0`, via `matmul`.
+    ret self.view().matmul(&that.view())
+  }
+}
+
+sup [T: Clone and Zero and Sub and Mul and Div, cmp n: USize] MatrixView[T, n, n] {
+  !public
+  fun solve_lower[cmp k: USize](&self, b: &MatrixView[T, n, k]) -> Opt[Matrix[T, n, k]] {
+    # BLAS: TRSV (Triangular Solve, Vector), or TRSM (Triangular Solve, Matrix)
+    # for k > 1. `x` with `self * x == b`, reading only the lower triangle of
+    # `self` (diagonal included), by forward substitution. `None` if a diagonal
+    # element is zero: the system is singular.
+    let mut x = Matrix[T, n, k]::zero()
+    let mut xv = x.view()
+    loop i in Range::between(0_uz, n) {
+      let d = self[(i, i)].clone()
+      case d.is_zero() { ret None }
+      loop c in Range::between(0_uz, k) {
+        let mut acc = b[(i, c)].clone()
+        loop q in Range::between(0_uz, i) {
+          acc = acc - self[(i, q)].clone() * xv[(q, c)].clone()
+        }
+        xv[mut (i, c)]@ = acc / d.clone()
+      }
+    }
+    ret Some(val=x)
+  }
+
+  !public
+  fun solve_upper[cmp k: USize](&self, b: &MatrixView[T, n, k]) -> Opt[Matrix[T, n, k]] {
+    # BLAS: TRSV (Triangular Solve, Vector), or TRSM (Triangular Solve, Matrix)
+    # for k > 1. As `solve_lower`, reading only the upper triangle, by back
+    # substitution from the last row.
+    let mut x = Matrix[T, n, k]::zero()
+    let mut xv = x.view()
+    let mut i = n
+    loop i > 0_uz {
+      i -= 1_uz
+      let d = self[(i, i)].clone()
+      case d.is_zero() { ret None }
+      loop c in Range::between(0_uz, k) {
+        let mut acc = b[(i, c)].clone()
+        loop q in Range::between(i + 1_uz, n) {
+          acc = acc - self[(i, q)].clone() * xv[(q, c)].clone()
+        }
+        xv[mut (i, c)]@ = acc / d.clone()
+      }
+    }
+    ret Some(val=x)
+  }
+}
+
+sup [T: Clone and Zero and Add, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun sum(&self) -> T {
+    # The sum of every element (zero for an empty view).
+    let mut acc = T::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        acc = acc + self[(i, j)].clone()
+      }
+    }
+    ret acc
+  }
+}
+
+sup [T: Clone and One and Mul, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun product(&self) -> T {
+    # The product of every element (one for an empty view).
+    let mut acc = T::one()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        acc = acc * self[(i, j)].clone()
+      }
+    }
+    ret acc
+  }
+}
+
+sup [T: Clone and Zero and Add, cmp n: USize] MatrixView[T, n, n] {
+  !public
+  fun trace(&self) -> T {
+    # The sum of the diagonal.
+    ret self.diagonal_view().sum()
+  }
+}
+
+sup [T: Clone and Ord, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun argmin(&self) -> (USize, USize) {
+    # The place `(i, j)` of the smallest element, the first in row-major order
+    # on a tie. Stops on an empty view, which has none.
+    std::abort::abort_if(n == 0_uz or m == 0_uz, "argmin of an empty matrix")
+    let mut best = (0_uz, 0_uz)
+    let mut best_val = self[(0_uz, 0_uz)].clone()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        let val = self[(i, j)].clone()
+        case val < best_val {
+          best = (i, j)
+          best_val = val
+        }
+      }
+    }
+    ret best
+  }
+
+  !public
+  fun argmax(&self) -> (USize, USize) {
+    # The place of the largest element, as `argmin`.
+    std::abort::abort_if(n == 0_uz or m == 0_uz, "argmax of an empty matrix")
+    let mut best = (0_uz, 0_uz)
+    let mut best_val = self[(0_uz, 0_uz)].clone()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        let val = self[(i, j)].clone()
+        case val > best_val {
+          best = (i, j)
+          best_val = val
+        }
+      }
+    }
+    ret best
+  }
+
+  !public
+  fun min(&self) -> T {
+    # The smallest element. Stops on an empty view.
+    let (i, j) = self.argmin()
+    ret self[(i, j)].clone()
+  }
+
+  !public
+  fun max(&self) -> T {
+    # The largest element. Stops on an empty view.
+    let (i, j) = self.argmax()
+    ret self[(i, j)].clone()
+  }
+}
+
+sup [T: Clone, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun count[F: FunMut[(T,), Bool]](&self, mut f: F) -> USize {
+    # How many elements `f` holds for.
+    let mut total = 0_uz
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        case f(self[(i, j)].clone()) { total += 1_uz }
+      }
+    }
+    ret total
+  }
+
+  !public
+  fun all[F: FunMut[(T,), Bool]](&self, mut f: F) -> Bool {
+    # Whether `f` holds for every element (true for an empty view).
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        case f(self[(i, j)].clone()).not { ret false }
+      }
+    }
+    ret true
+  }
+
+  !public
+  fun any[F: FunMut[(T,), Bool]](&self, mut f: F) -> Bool {
+    # Whether `f` holds for some element (false for an empty view).
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        case f(self[(i, j)].clone()) { ret true }
+      }
+    }
+    ret false
+  }
+}
+
+sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun swap(&mut self, a: (USize, USize), b: (USize, USize)) -> Void {
+    # Exchanges the elements at `a` and `b`, as `View::swap`: each is moved
+    # through its pointer, so any `T` (not only `Copy`) can be swapped, and
+    # neither is dropped.
+    # @let a: The `(row, col)` of one element; bounds checked.
+    # @let b: The `(row, col)` of the other element; bounds checked.
+    let (i, j) = a
+    let (k, l) = b
+    case i == k and j == l { ret }
+#     self[mut (i, j)]@, self[mut (k, l)]@ = self[(k, l)]@, self[(i, j)]@
+    let mut pa = self.ptr_at(i, j)
+    let mut pb = self.ptr_at(k, l)
+    let x = pa.read()
+    let y = pb.read()
+    pa.write(y)
+    pb.write(x)
+  }
+
+  !public
+  fun swap_rows(&mut self, i: USize, k: USize) -> Void {
+    # BLAS: SWAP (Swap Two Vectors), on rows `i` and `k`. Exchanges rows `i` and
+    # `k`, in place.
+    loop j in Range::between(0_uz, m) { self.swap((i, j), (k, j)) }
+  }
+
+  !public
+  fun swap_cols(&mut self, j: USize, k: USize) -> Void {
+    # BLAS: SWAP (Swap Two Vectors), on columns `j` and `k`. Exchanges columns
+    # `j` and `k`, in place.
+    loop i in Range::between(0_uz, n) { self.swap((i, j), (i, k)) }
+  }
+
+  !public
+  fun reverse_rows(&mut self) -> Void {
+    # Reverses the order of the rows (flips the matrix upside down), in place.
+    loop i in Range::between(0_uz, n / 2_uz) { self.swap_rows(i, n - 1_uz - i) }
+  }
+
+  !public
+  fun reverse_cols(&mut self) -> Void {
+    # Reverses the order of the columns (mirrors the matrix), in place.
+    loop j in Range::between(0_uz, m / 2_uz) { self.swap_cols(j, m - 1_uz - j) }
+  }
+}
+
+sup [T, cmp n: USize] MatrixView[T, n, n] {
+  !public
+  fun transpose_in_place(&mut self) -> Void {
+    # Transposes a square view in place, swapping across the diagonal.
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(i + 1_uz, n) { self.swap((i, j), (j, i)) }
+    }
+  }
+}
+
+sup [T: Clone and Zero, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun upper(&self) -> Matrix[T, n, m] {
+    # A copy of the upper triangle (diagonal included), zeros below it.
+    let mut out = Matrix[T, n, m]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(i, m) { out.rows[mut i][mut j]@ = self[(i, j)].clone() }
+    }
+    ret out
+  }
+
+  !public
+  fun lower(&self) -> Matrix[T, n, m] {
+    # A copy of the lower triangle (diagonal included), zeros above it.
+    let mut out = Matrix[T, n, m]::zero()
+    loop i in Range::between(0_uz, n) {
+      let last = case i < m { i + 1_uz } else { m }
+      loop j in Range::between(0_uz, last) { out.rows[mut i][mut j]@ = self[(i, j)].clone() }
+    }
+    ret out
+  }
+}
+
+sup [T, cmp n: USize, cmp m: USize] Matrix[T, n, m] {
+  !public
+  fun reshape[cmp r: USize, cmp c: USize and r * c == n * m](self) -> Matrix[T, r, c] {
+    # The same elements in row-major order, as r rows of c. The storage is the
+    # same n * m elements end to end either way, so nothing moves.
+    ret Matrix[T, r, c](rows=std::mem::ops::transmute[B=Arr[Arr[T, c], r]](self.rows))
+  }
+
+  !public
+  fun vstack[cmp k: USize](self, that: Matrix[T, k, m]) -> Matrix[T, n + k, m] {
+    # `that`'s rows below this matrix's: the rows joined as arrays, so each
+    # element moves once.
+    ret Matrix[T, n + k, m](rows=self.rows + that.rows)
+  }
+
+  !public
+  fun hstack[cmp k: USize](self, that: Matrix[T, n, k]) -> Matrix[T, n, m + k] {
+    # `that`'s columns to the right of this matrix's: a `vstack` of the
+    # transposes, transposed back. Every step moves the elements.
+    ret self.into_transposed().vstack(that.into_transposed()).into_transposed()
+  }
+}
+
+# ---- Comparison, formatting, conversion -------------------------------------------------------------------------
+
+sup [T: Eq, cmp n: USize] MatrixView[T, n, n] {
+  !public
+  fun is_symmetric(&self) -> Bool {
+    # Whether the view equals its transpose, exactly.
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(i + 1_uz, n) {
+        case self[(i, j)] != self[(j, i)] { ret false }
+      }
+    }
+    ret true
+  }
+}
+
+sup [T: Clone, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !public
+  fun cast[U: From[T]](&self) -> Matrix[U, n, m] {
+    # Each element converted with `U::from`.
+    #
+    # Todo: not yet between number types: `U: From[T]` is E78 when `U`'s `From`
+    # block takes the source width as its own parameter, as every number
+    # conversion does (spp next-steps N18.5).
+    ret self.map(|x: T| U::from(x))
+  }
+}
+
+sup [T: Format, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
+  !package
+  fun element_text(&self, i: USize, j: USize, spec: FormatSpec) -> Res[Str, StreamErr] {
+    # Element `(i, j)` formatted on its own, with the placeholder's spec less
+    # its width (the grid applies the width to whole columns).
+    let mut sub = Formatter::new("")
+    sub.spec = spec
+    self[(i, j)].fmt(&mut sub)?
+    ret Pass(val=sub.into_str())
+  }
+}
+
+sup [T: Format, cmp n: USize, cmp m: USize] MatrixView[T, n, m] ext Format {
+  fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
+    # Format as an aligned grid, one row per line, each column right-aligned to
+    # its widest element (and at least the spec's width):
+    #
+    # [[ 1,  2,  3], [40, 50, 60]]
+    #
+    # The spec's other parts (precision, sign, ...) apply to each element.
+    # Widths are counted in bytes, so elements that format to non-ASCII text may
+    # not line up.
+    let mut spec = formatter.spec()
+    let min_width = spec.width
+    spec.width = 0_uz
+
+    # First pass: each column's width.
+    let mut widths = Arr[USize, m]::zero()
+    loop j in Range::between(0_uz, m) { widths[mut j]@ = min_width }
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        let text = self.element_text(i, j, spec)?
+        case text.len() > widths[j]@ { widths[mut j]@ = text.len() }
+      }
+    }
+
+    # Second pass: the grid.
+    formatter.write_str("[")
+    loop i in Range::between(0_uz, n) {
+      case i > 0_uz { formatter.write_str(",\n ") }
+      formatter.write_str("[")
+      loop j in Range::between(0_uz, m) {
+        case j > 0_uz { formatter.write_str(", ") }
+        let text = self.element_text(i, j, spec)?
+        let mut pad = widths[j]@ - text.len()
+        loop pad > 0_uz {
+          formatter.write_char(' ')
+          pad -= 1_uz
+        }
+        formatter.write_str(&text)
+      }
+      formatter.write_str("]")
+    }
+    formatter.write_str("]")
+    ret Pass[Void]()
+  }
+}
+
+sup [T: Format, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Format {
+  fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
+    # As the view.
+    let view = self.view()
+    ret view.fmt(formatter)
+  }
+}
+
+# ---- Over a field ------------------------------------------------------------------------------------------------
+#
+# For real and complex float elements, through `ComplexField`: `conjugate` (the identity for a real) and
+# `modulus_squared` (a real for both), so the two blocks have the same bodies.
+#
+# Todo: write these once, over any `T: ComplexField[R]`. A `sup` block cannot take `R` (E65: it is in no type, only in
+#  `T`'s constraint), and a `!package` kernel `fun adjoint_of[R, T: ComplexField[R] and Copy, ...]` cannot be called
+#  from these blocks: E72 on `T`, even given explicitly (`adjoint_of[R=SizedFloatingPoint[w],
+#  T=SizedFloatingPoint[w]](self)`), as the element type holds the unbound `w` (spp next-steps N18.4).
+
+sup [cmp w: U32, cmp n: USize, cmp m: USize] MatrixView[SizedFloatingPoint[w], n, m] {
+  !public
+  fun is_approx(&self, that: &MatrixView[SizedFloatingPoint[w], n, m], eps: SizedFloatingPoint[w]) -> Bool {
+    # Whether the two are equal to a relative tolerance, as Eigen's `isApprox`:
+    # `|a - b| <= eps * min(|a|, |b|)` in the Frobenius norm. So nothing but
+    # zero is approximately zero; use `is_zero_approx` for that.
+    let mut diff = SizedFloatingPoint[w]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        diff = diff + (self[(i, j)]@ - that[(i, j)]@).modulus_squared()
+      }
+    }
+    ret diff.sqrt() <= eps * self.norm().min(that.norm())
+  }
+
+  !public
+  fun is_zero_approx(&self, eps: SizedFloatingPoint[w]) -> Bool {
+    # Whether the Frobenius norm is at most `eps`: an absolute tolerance.
+    ret self.norm() <= eps
+  }
+
+  !public
+  fun mean(&self) -> SizedFloatingPoint[w] {
+    # The average element: `sum` over the element count.
+    ret self.sum() / SizedFloatingPoint[w]::from(n * m)
+  }
+
+  !public
+  fun l1_norm(&self) -> SizedFloatingPoint[w] {
+    # BLAS: ASUM (Sum of Absolute Values). The sum of each element's magnitude.
+    let mut acc = SizedFloatingPoint[w]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        acc = acc + self[(i, j)]@.modulus()
+      }
+    }
+    ret acc
+  }
+
+  !public
+  fun abs_sum(&self) -> SizedFloatingPoint[w] {
+    # BLAS: ASUM (Sum of Absolute Values). For real elements this is `l1_norm`;
+    # it is here so code over real and complex views can call the same name.
+    ret self.l1_norm()
+  }
+
+  !public
+  fun linf_norm(&self) -> SizedFloatingPoint[w] {
+    # The largest element magnitude (zero for an empty view).
+    let mut acc = SizedFloatingPoint[w]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        acc = acc.max(self[(i, j)]@.modulus())
+      }
+    }
+    ret acc
+  }
+
+  !public
+  fun argmax_abs(&self) -> (USize, USize) {
+    # BLAS: IAMAX (Index of Maximum Absolute Value). The place `(i, j)` of the
+    # element with the largest magnitude, the first in row-major order on a tie.
+    # Stops on an empty view, which has none.
+    std::abort::abort_if(n == 0_uz or m == 0_uz, "argmax_abs of an empty matrix")
+    let mut best = (0_uz, 0_uz)
+    let mut best_val = self[(0_uz, 0_uz)]@.modulus()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        let val = self[(i, j)]@.modulus()
+        case val > best_val {
+          best = (i, j)
+          best_val = val
+        }
+      }
+    }
+    ret best
+  }
+
+  !public
+  fun adjoint(&self) -> Matrix[SizedFloatingPoint[w], m, n] {
+    # The conjugate transpose: the transpose, for real elements.
+    let mut out = Arr[Arr[SizedFloatingPoint[w], n], m]()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        out[mut j][mut i]@ = self[(i, j)]@.conjugate()
+      }
+    }
+    ret Matrix[SizedFloatingPoint[w], m, n](rows=out)
+  }
+
+  !public
+  fun squared_norm(&self) -> SizedFloatingPoint[w] {
+    # BLAS: DOT (Dot Product), of the view with itself. The sum of each
+    # element's square.
+    let mut acc = SizedFloatingPoint[w]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        acc = acc + self[(i, j)]@.modulus_squared()
+      }
+    }
+    ret acc
+  }
+
+  !public
+  fun norm(&self) -> SizedFloatingPoint[w] {
+    # BLAS: NRM2 (Euclidean Norm). The Frobenius norm, `sqrt(squared_norm)`,
+    # computed as NRM2 does: the sum of squares is kept relative to the largest
+    # magnitude so far (`norm = scale * sqrt(ssq)`), so elements whose squares
+    # would overflow or underflow still give the right result.
+    let mut scale = SizedFloatingPoint[w]::zero()
+    let mut ssq = SizedFloatingPoint[w]::one()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        let a = self[(i, j)]@.modulus()
+        case scale < a {
+          let r = scale / a
+          ssq = SizedFloatingPoint[w]::one() + ssq * r * r
+          scale = a
+        }
+        else case a.is_zero().not {
+          let r = a / scale
+          ssq = ssq + r * r
+        }
+      }
+    }
+    ret scale * ssq.sqrt()
+  }
+}
+
+sup [cmp w: U32, cmp n: USize, cmp m: USize] MatrixView[Complex[SizedFloatingPoint[w]], n, m] {
+  !public
+  fun is_approx(&self, that: &MatrixView[Complex[SizedFloatingPoint[w]], n, m], eps: SizedFloatingPoint[w]) -> Bool {
+    # Whether the two are equal to a relative tolerance, as Eigen's `isApprox`:
+    # `|a - b| <= eps * min(|a|, |b|)` in the Frobenius norm. So nothing but
+    # zero is approximately zero; use `is_zero_approx` for that.
+    let mut diff = SizedFloatingPoint[w]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        diff = diff + (self[(i, j)]@ - that[(i, j)]@).modulus_squared()
+      }
+    }
+    ret diff.sqrt() <= eps * self.norm().min(that.norm())
+  }
+
+  !public
+  fun is_zero_approx(&self, eps: SizedFloatingPoint[w]) -> Bool {
+    # Whether the Frobenius norm is at most `eps`: an absolute tolerance.
+    ret self.norm() <= eps
+  }
+
+  !public
+  fun mean(&self) -> Complex[SizedFloatingPoint[w]] {
+    # The average element: `sum` over the element count.
+    ret self.sum() / SizedFloatingPoint[w]::from(n * m)
+  }
+
+  !public
+  fun l1_norm(&self) -> SizedFloatingPoint[w] {
+    # The sum of each element's magnitude: the L1 norm. Not BLAS's ASUM, which
+    # sums `|re| + |im|` instead; that is `abs_sum`.
+    let mut acc = SizedFloatingPoint[w]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        acc = acc + self[(i, j)]@.modulus()
+      }
+    }
+    ret acc
+  }
+
+  !public
+  fun abs_sum(&self) -> SizedFloatingPoint[w] {
+    # BLAS: ASUM (Sum of Absolute Values), complex: the sum of `|re| + |im|`
+    # over every element. Cheaper than `l1_norm` (no square roots) and within a
+    # factor of sqrt(2) of it, but not a norm of the complex values themselves.
+    # @ret: The sum (zero for an empty view).
+    let mut acc = SizedFloatingPoint[w]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        let z = self[(i, j)]@
+        acc = acc + z.re.abs() + z.im.abs()
+      }
+    }
+    ret acc
+  }
+
+  !public
+  fun linf_norm(&self) -> SizedFloatingPoint[w] {
+    # The largest element magnitude (zero for an empty view).
+    let mut acc = SizedFloatingPoint[w]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        acc = acc.max(self[(i, j)]@.modulus())
+      }
+    }
+    ret acc
+  }
+
+  !public
+  fun argmax_abs(&self) -> (USize, USize) {
+    # BLAS: IAMAX (Index of Maximum Absolute Value), by modulus where BLAS's
+    # complex IAMAX compares `|re| + |im|`. The place `(i, j)` of the element
+    # with the largest modulus, the first in row-major order on a tie. Stops on
+    # an empty view, which has none.
+    std::abort::abort_if(n == 0_uz or m == 0_uz, "argmax_abs of an empty matrix")
+    let mut best = (0_uz, 0_uz)
+    let mut best_val = self[(0_uz, 0_uz)]@.modulus()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        let val = self[(i, j)]@.modulus()
+        case val > best_val {
+          best = (i, j)
+          best_val = val
+        }
+      }
+    }
+    ret best
+  }
+
+  !public
+  fun adjoint(&self) -> Matrix[Complex[SizedFloatingPoint[w]], m, n] {
+    # The conjugate transpose (Hermitian adjoint).
+    let mut out = Arr[Arr[Complex[SizedFloatingPoint[w]], n], m]()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        out[mut j][mut i]@ = self[(i, j)]@.conjugate()
+      }
+    }
+    ret Matrix[Complex[SizedFloatingPoint[w]], m, n](rows=out)
+  }
+
+  !public
+  fun dot_conj(&self, that: &MatrixView[Complex[SizedFloatingPoint[w]], n, m]) -> Complex[SizedFloatingPoint[w]] {
+    # BLAS: DOTC (Conjugated Dot Product). The sum of `conj(self[(i, j)]) *
+    # that[(i, j)]` over every element: for vectors, `x^H y`, the complex inner
+    # product. `dot` is the unconjugated DOTU.
+    # @let that: The other operand, the same shape.
+    # @ret: The inner product (zero for an empty view).
+    let mut acc = Complex[SizedFloatingPoint[w]]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        acc = acc + self[(i, j)]@.conjugate() * that[(i, j)]@
+      }
+    }
+    ret acc
+  }
+
+  !public
+  fun squared_norm(&self) -> SizedFloatingPoint[w] {
+    # BLAS: DOTC (Conjugated Dot Product), of the view with itself. The sum of
+    # each element's squared modulus: a real.
+    let mut acc = SizedFloatingPoint[w]::zero()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        acc = acc + self[(i, j)]@.modulus_squared()
+      }
+    }
+    ret acc
+  }
+
+  !public
+  fun norm(&self) -> SizedFloatingPoint[w] {
+    # BLAS: NRM2 (Euclidean Norm). The Frobenius norm, `sqrt(squared_norm)`,
+    # computed as NRM2 does: the sum of squares is kept relative to the largest
+    # magnitude so far (`norm = scale * sqrt(ssq)`), so elements whose squares
+    # would overflow or underflow still give the right result.
+    let mut scale = SizedFloatingPoint[w]::zero()
+    let mut ssq = SizedFloatingPoint[w]::one()
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, m) {
+        let a = self[(i, j)]@.modulus()
+        case scale < a {
+          let r = scale / a
+          ssq = SizedFloatingPoint[w]::one() + ssq * r * r
+          scale = a
+        }
+        else case a.is_zero().not {
+          let r = a / scale
+          ssq = ssq + r * r
+        }
+      }
+    }
+    ret scale * ssq.sqrt()
+  }
+}
+
+sup [cmp w: U32, cmp n: USize] MatrixView[SizedFloatingPoint[w], n, n] {
+  !public
+  fun is_identity(&self, eps: SizedFloatingPoint[w]) -> Bool {
+    # Whether each element is within `eps` of the identity's.
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, n) {
+        let expected = case i == j { SizedFloatingPoint[w]::one() } else { SizedFloatingPoint[w]::zero() }
+        case (self[(i, j)]@ - expected).modulus() > eps { ret false }
+      }
+    }
+    ret true
+  }
+}
+
+sup [cmp w: U32, cmp n: USize] MatrixView[Complex[SizedFloatingPoint[w]], n, n] {
+  !public
+  fun is_identity(&self, eps: SizedFloatingPoint[w]) -> Bool {
+    # Whether each element is within `eps` of the identity's.
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(0_uz, n) {
+        let expected = case i == j { Complex[SizedFloatingPoint[w]]::one() } else { Complex[SizedFloatingPoint[w]]::zero() }
+        case (self[(i, j)]@ - expected).modulus() > eps { ret false }
+      }
+    }
+    ret true
+  }
+
+  !public
+  fun is_hermitian(&self) -> Bool {
+    # Whether the view equals its conjugate transpose, exactly (so its diagonal
+    # is real). For real elements this is `is_symmetric`.
+    loop i in Range::between(0_uz, n) {
+      loop j in Range::between(i, n) {
+        case self[(i, j)]@ != self[(j, i)]@.conjugate() { ret false }
+      }
+    }
+    ret true
+  }
+}
+
+# ---- Plane rotations ---------------------------------------------------------------------------------------------
+#
+# BLAS level 1's rotations: `Givens` (rotg, rot) zeroes one of a pair of values with a rotation, `ModifiedGivens`
+# (rotmg, rotm) does the same without square roots, by keeping the rows scaled by separate weights. Each is built from
+# a pair of values, then applied to two rows or two columns of a view, as `swap_rows` and `swap_cols` are. Real
+# rotations for real elements; `Givens` also over complex ones, with a real `c` and a complex `s`. The modified form is
+# real only, as in BLAS.
+
+!public
+cls Givens[T] {
+  # A plane (Givens) rotation `[[c, s], [-conj(s), c]]`, with `c` real and
+  # `|c|^2 + |s|^2 = 1`. Applied to a pair `(x, y)` it gives `(c x + s y, c y -
+  # conj(s) x)`; `from_pair` builds the one that takes `(a, b)` to `(r, 0)`.
+  # @type T: The element type: a real float, or a complex number of them.
+  # @let c: The cosine; real (a complex `c` has no imaginary part).
+  # @let s: The sine.
+
+  !public c: T
+  !public s: T
+}
+
+sup [T: Copy] Givens[T] ext Copy { }
+
+sup [cmp w: U32] Givens[SizedFloatingPoint[w]] {
+  !public
+  fun from_pair(a: SizedFloatingPoint[w], b: SizedFloatingPoint[w]) -> (Self, SizedFloatingPoint[w]) {
+    # BLAS: ROTG (Generate a Plane Rotation). The rotation taking `(a, b)` to
+    # `(r, 0)`, with `|r| = hypot(a, b)` (no overflow for large parts) and `r`
+    # taking the sign of the larger of `a` and `b`, as the reference BLAS does.
+    # @let a: The value kept, which becomes `r`.
+    # @let b: The value zeroed.
+    # @ret: The rotation, and `r`.
+
+    let zero = SizedFloatingPoint[w]::zero()
+    let one = SizedFloatingPoint[w]::one()
+    case b.is_zero() { ret (Self(c=one, s=zero), a) }
+    case a.is_zero() { ret (Self(c=zero, s=one), b) }
+    let sigma = case a.abs() > b.abs() { one.copysign(a) } else { one.copysign(b) }
+    let r = sigma * a.hypot(b)
+    ret (Self(c=a / r, s=b / r), r)
+  }
+}
+
+sup [cmp w: U32] Givens[Complex[SizedFloatingPoint[w]]] {
+  !public
+  fun from_pair(a: Complex[SizedFloatingPoint[w]], b: Complex[SizedFloatingPoint[w]]) -> (Self, Complex[SizedFloatingPoint[w]]) {
+    # BLAS: ROTG (Generate a Plane Rotation), complex. The rotation taking `(a,
+    # b)` to `(r, 0)`: `c = |a| / norm`, `s = (a / |a|) conj(b) / norm` and `r =
+    # (a / |a|) norm`, with `norm = hypot(|a|, |b|)`. When `a` is zero, `c = 0`,
+    # `s = 1` and `r = b`.
+    # @let a: The value kept, which becomes `r`.
+    # @let b: The value zeroed.
+    # @ret: The rotation, and `r`.
+
+    let abs_a = a.modulus()
+    case abs_a.is_zero() {
+      ret (Self(c=Complex[SizedFloatingPoint[w]]::zero(), s=Complex[SizedFloatingPoint[w]]::one()), b)
+    }
+    let norm = abs_a.hypot(b.modulus())
+    let alpha = a / abs_a
+    let c = Complex[SizedFloatingPoint[w]]::from_real(abs_a / norm)
+    let s = alpha * b.conjugate() / norm
+    ret (Self(c=c, s=s), alpha * norm)
+  }
+}
+
+!public
+cls ModifiedGivens[T] {
+  # A modified (square-root-free) Givens rotation: the 2 x 2 matrix `H = [[h11,
+  # h12], [h21, h22]]`, applied to a pair `(x, y)` as `(h11 x + h12 y, h21 x +
+  # h22 y)`. `flag` is BLAS's: -2 for the identity, 0 for `h11 = h22 = 1`, 1 for
+  # `h12 = 1, h21 = -1`, -1 for a general `H`. Every entry is stored, implied
+  # ones included, so `H` is always complete.
+  # @type T: The real element type.
+  # @let flag: Which form `H` has.
+  # @let h11: Row 1, column 1.
+  # @let h12: Row 1, column 2.
+  # @let h21: Row 2, column 1.
+  # @let h22: Row 2, column 2.
+
+  !public flag: S32
+  !public h11: T
+  !public h12: T
+  !public h21: T
+  !public h22: T
+}
+
+sup [T: Copy] ModifiedGivens[T] ext Copy { }
+
+sup [cmp w: U32] ModifiedGivens[SizedFloatingPoint[w]] {
+  !public
+  fun from_scaled_pair(
+    mut d1: SizedFloatingPoint[w], mut d2: SizedFloatingPoint[w], mut x1: SizedFloatingPoint[w],
+    y1: SizedFloatingPoint[w])
+    -> (Self, SizedFloatingPoint[w], SizedFloatingPoint[w], SizedFloatingPoint[w]) {
+    # BLAS: ROTMG (Generate a Modified Plane Rotation). The `H` that zeroes the
+    # second component of `(sqrt(d1) x1, sqrt(d2) y1)`, returned with the new
+    # weights and first component, as the reference BLAS computes them: the
+    # weights are kept within `[4096^-2, 4096^2]` by rescaling `H`'s rows. A
+    # negative `d1`, or a pair that cannot be rotated safely, gives the zero `H`
+    # (flag -1) with all three returned values zero.
+    # @let d1: The first weight.
+    # @let d2: The second weight.
+    # @let x1: The first component, kept.
+    # @let y1: The second component, zeroed.
+    # @ret: `(H, d1, d2, x1)`, the rotation and the updated values.
+
+    let zero = SizedFloatingPoint[w]::zero()
+    let one = SizedFloatingPoint[w]::one()
+    let gam = SizedFloatingPoint[w]::from(4096_uz)
+    let gamsq = gam * gam
+    let rgamsq = one / gamsq
+    let zeroed = Self(flag=-1_s32, h11=zero, h12=zero, h21=zero, h22=zero)
+
+    case d1 < zero { ret (zeroed, zero, zero, zero) }
+    let p2 = d2 * y1
+    case p2.is_zero() {
+      ret (Self(flag=-2_s32, h11=one, h12=zero, h21=zero, h22=one), d1, d2, x1)
+    }
+
+    let p1 = d1 * x1
+    let q2 = p2 * y1
+    let q1 = p1 * x1
+    let mut flag = 0_s32
+    let mut h11 = one
+    let mut h12 = zero
+    let mut h21 = zero
+    let mut h22 = one
+    case q1.abs() > q2.abs() {
+      # `H = [[1, h12], [h21, 1]]`.
+      h21 = (y1 / x1).neg()
+      h12 = p2 / p1
+      let u = one - h12 * h21
+      case u <= zero { ret (zeroed, zero, zero, zero) }
+      d1 = d1 / u
+      d2 = d2 / u
+      x1 = x1 * u
+    }
+    else {
+      # `H = [[h11, 1], [-1, h22]]`.
+      case q2 < zero { ret (zeroed, zero, zero, zero) }
+      flag = 1_s32
+      h11 = p1 / p2
+      h22 = x1 / y1
+      h12 = one
+      h21 = one.neg()
+      let u = one + h11 * h22
+      let temp = d2 / u
+      d2 = d1 / u
+      d1 = temp
+      x1 = y1 * u
+    }
+
+    # Rescale the weights back into range, moving the factor into `H`'s rows;
+    # `H` is then general.
+    case d1.is_zero().not {
+      loop d1 <= rgamsq or d1 >= gamsq {
+        flag = -1_s32
+        case d1 <= rgamsq {
+          d1 = d1 * gamsq
+          x1 = x1 / gam
+          h11 = h11 / gam
+          h12 = h12 / gam
+        }
+        else {
+          d1 = d1 / gamsq
+          x1 = x1 * gam
+          h11 = h11 * gam
+          h12 = h12 * gam
+        }
+      }
+    }
+    case d2.is_zero().not {
+      loop d2.abs() <= rgamsq or d2.abs() >= gamsq {
+        flag = -1_s32
+        case d2.abs() <= rgamsq {
+          d2 = d2 * gamsq
+          h21 = h21 / gam
+          h22 = h22 / gam
+        }
+        else {
+          d2 = d2 / gamsq
+          h21 = h21 * gam
+          h22 = h22 * gam
+        }
+      }
+    }
+    ret (Self(flag=flag, h11=h11, h12=h12, h21=h21, h22=h22), d1, d2, x1)
+  }
+}
+
+sup [cmp w: U32, cmp n: USize, cmp m: USize] MatrixView[SizedFloatingPoint[w], n, m] {
+  !public
+  fun rotate_rows(&mut self, i: USize, k: USize, g: &Givens[SizedFloatingPoint[w]]) -> Void {
+    # BLAS: ROT (Apply a Plane Rotation), on rows `i` and `k`: each column's
+    # pair `(x, y)` becomes `(c x + s y, c y - s x)`, in place.
+    # @let i: The first row, `x`.
+    # @let k: The second row, `y`.
+    # @let g: The rotation.
+    loop j in Range::between(0_uz, m) {
+      let x = self[(i, j)]@
+      let y = self[(k, j)]@
+      self[mut (i, j)]@ = g.c * x + g.s * y
+      self[mut (k, j)]@ = g.c * y - g.s.conjugate() * x
+    }
+  }
+
+  !public
+  fun rotate_cols(&mut self, j: USize, k: USize, g: &Givens[SizedFloatingPoint[w]]) -> Void {
+    # BLAS: ROT (Apply a Plane Rotation), on columns `j` and `k`, as
+    # `rotate_rows`.
+    # @let j: The first column, `x`.
+    # @let k: The second column, `y`.
+    # @let g: The rotation.
+    loop i in Range::between(0_uz, n) {
+      let x = self[(i, j)]@
+      let y = self[(i, k)]@
+      self[mut (i, j)]@ = g.c * x + g.s * y
+      self[mut (i, k)]@ = g.c * y - g.s.conjugate() * x
+    }
+  }
+
+  !public
+  fun rotate_rows_modified(&mut self, i: USize, k: USize, h: &ModifiedGivens[SizedFloatingPoint[w]]) -> Void {
+    # BLAS: ROTM (Apply a Modified Plane Rotation), on rows `i` and `k`: each
+    # column's pair `(x, y)` becomes `(h11 x + h12 y, h21 x + h22 y)`, in place.
+    # Flag -2 (the identity) changes nothing.
+    # @let i: The first row, `x`.
+    # @let k: The second row, `y`.
+    # @let h: The rotation.
+    case h.flag == -2_s32 { ret }
+    loop j in Range::between(0_uz, m) {
+      let x = self[(i, j)]@
+      let y = self[(k, j)]@
+      self[mut (i, j)]@ = h.h11 * x + h.h12 * y
+      self[mut (k, j)]@ = h.h21 * x + h.h22 * y
+    }
+  }
+
+  !public
+  fun rotate_cols_modified(&mut self, j: USize, k: USize, h: &ModifiedGivens[SizedFloatingPoint[w]]) -> Void {
+    # BLAS: ROTM (Apply a Modified Plane Rotation), on columns `j` and `k`, as
+    # `rotate_rows_modified`.
+    # @let j: The first column, `x`.
+    # @let k: The second column, `y`.
+    # @let h: The rotation.
+    case h.flag == -2_s32 { ret }
+    loop i in Range::between(0_uz, n) {
+      let x = self[(i, j)]@
+      let y = self[(i, k)]@
+      self[mut (i, j)]@ = h.h11 * x + h.h12 * y
+      self[mut (i, k)]@ = h.h21 * x + h.h22 * y
+    }
+  }
+}
+
+sup [cmp w: U32, cmp n: USize, cmp m: USize] MatrixView[Complex[SizedFloatingPoint[w]], n, m] {
+  !public
+  fun rotate_rows(&mut self, i: USize, k: USize, g: &Givens[Complex[SizedFloatingPoint[w]]]) -> Void {
+    # BLAS: ROT (Apply a Plane Rotation), complex, on rows `i` and `k`: each
+    # column's pair `(x, y)` becomes `(c x + s y, c y - conj(s) x)`, in place.
+    # @let i: The first row, `x`.
+    # @let k: The second row, `y`.
+    # @let g: The rotation.
+    loop j in Range::between(0_uz, m) {
+      let x = self[(i, j)]@
+      let y = self[(k, j)]@
+      self[mut (i, j)]@ = g.c * x + g.s * y
+      self[mut (k, j)]@ = g.c * y - g.s.conjugate() * x
+    }
+  }
+
+  !public
+  fun rotate_cols(&mut self, j: USize, k: USize, g: &Givens[Complex[SizedFloatingPoint[w]]]) -> Void {
+    # BLAS: ROT (Apply a Plane Rotation), complex, on columns `j` and `k`, as
+    # `rotate_rows`.
+    # @let j: The first column, `x`.
+    # @let k: The second column, `y`.
+    # @let g: The rotation.
+    loop i in Range::between(0_uz, n) {
+      let x = self[(i, j)]@
+      let y = self[(i, k)]@
+      self[mut (i, j)]@ = g.c * x + g.s * y
+      self[mut (i, k)]@ = g.c * y - g.s.conjugate() * x
+    }
   }
 }
