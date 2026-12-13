@@ -355,7 +355,8 @@ def _std_printer(value: gdb.Value) -> Printer | None:
 
     # Big numbers, durations, times and paths, as text.
     if _BIGUINT.match(name): return TextPrinter("BigUInt", _big_text(_limbs(value["data"]), False))
-    if _BIGINT.match(name): return TextPrinter("BigInt", _big_text(_limbs(value["data"]["data"]), bool(value["sign"])))
+    if _BIGINT.match(name):
+        return TextPrinter("BigInt", _big_text(_limbs(value["magnitude"]["data"]), bool(value["negative"])))
     if _DURATION.match(name):
         return TextPrinter("Duration", _duration_text(int(value["seconds"]), int(value["nanoseconds"])))
     if _TIME_POINT.match(name):
