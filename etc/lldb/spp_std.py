@@ -297,13 +297,13 @@ def biguint_summary(valobj: lldb.SBValue, internal_dict: dict[str, Any]) -> str:
 
 def bigint_summary(valobj: lldb.SBValue, internal_dict: dict[str, Any]) -> str:
     """
-    For a signed big number ("BigInt"), format its decimal value: the magnitude in its "data" ("BigUInt"), negative when
-    its "sign" is set.
+    For a signed big number ("BigInt"), format its decimal value: its "magnitude" ("BigUInt"), negative when its
+    "negative" is set.
     """
 
     value = _pointee(valobj)
-    negative = value.GetChildMemberWithName("sign").GetValueAsUnsigned() != 0
-    limbs = _limbs(value.GetChildMemberWithName("data").GetChildMemberWithName("data"))
+    negative = value.GetChildMemberWithName("negative").GetValueAsUnsigned() != 0
+    limbs = _limbs(value.GetChildMemberWithName("magnitude").GetChildMemberWithName("data"))
     return f"BigInt({_big_text(limbs, negative)})"
 
 
