@@ -435,10 +435,10 @@ cls CLinger {
   !public linger: CInt
 }
 
-# The body is a closure rather than a function and an argument
-# list, which is what lets an s++ callable cross intact: its
-# captures ride along in the environment, and its result goes
-# to a cell the caller allocated and the closure captured.
+# The body is a closure rather than a function and an argument list, which is
+# what lets an s++ callable cross intact: its captures ride along in the
+# environment, and its result goes to a cell the caller allocated and the
+# closure captured.
 !ffi(symbol="sppc_async")
 fun async_(handle: &mut CInt, body: CClosure[(), CVoid]) -> CInt { }
 
@@ -473,12 +473,6 @@ fun set_source_lines(table: CRefBytePtr) -> CVoid { }
 # needs none: a debugger stops on it before the handler runs.
 !ffi(symbol="sppc_debug_fatal")
 fun debug_fatal() -> CVoid { }
-
-!ffi(symbol="sppc_unsafe_stack_up")
-fun unsafe_stack_up() -> CInt { }
-
-!ffi(symbol="sppc_unsafe_stack_down")
-fun unsafe_stack_down() -> CVoid { }
 
 !ffi(symbol="sppc_init")
 fun init() -> CInt { }
@@ -672,9 +666,6 @@ fun mlock(addr: CRefBytePtr, size: CSizeT) -> CInt { }
 !ffi(symbol="sppc_munlock")
 fun munlock(addr: CRefBytePtr, size: CSizeT) -> CInt { }
 
-!ffi(symbol="sppc_clock_gettime")
-fun clock_gettime(clock_id: CInt, out_tp: &mut CTimespec) -> CInt { }
-
 !ffi(symbol="sppc_utimensat")
 fun utimensat(path: CRefBytePtr, flags: CInt) -> CInt { }
 
@@ -728,20 +719,20 @@ fun setsockopt_linger(fd: CInt, level: CInt, optname: CInt, optval: &CLinger) ->
 !ffi(symbol="sppc_getsockopt_linger")
 fun getsockopt_linger(fd: CInt, level: CInt, optname: CInt, optval: &mut CLinger) -> CInt { }
 
+!ffi(symbol="sppc_getrandom")
+fun getrandom(size: CSizeT, out: CMutBytePtr) -> CInt { }
+
 !ffi(symbol="sppc_pipe")
 fun pipe(out_read_fd: &mut CInt, out_write_fd: &mut CInt) -> CInt { }
+
+!ffi(symbol="sppc_sendfile")
+fun sendfile(from_fd: CInt, to_fd: CInt, offset: &mut CInt64, count: CSizeT, out_n: &mut CSSizeT) -> CInt { }
 
 !ffi(symbol="sppc_accept")
 fun accept(fd: CInt, out_storage: &mut CSockaddrStorage, out_fd: &mut CInt) -> CInt { }
 
 !ffi(symbol="sppc_fdatasync")
 fun fdatasync(fd: CInt) -> CInt { }
-
-!ffi(symbol="sppc_clock_nanosleep")
-fun clock_nanosleep(clock: CInt, flags: CInt, duration: &CTimespec) -> CInt { }
-
-!ffi(symbol="sppc_getrandom")
-fun getrandom(size: CSizeT, out: CMutBytePtr) -> CInt { }
 
 !ffi(symbol="sppc_copyfile")
 fun copyfile(fd_in: CInt, fd_out: CInt, len: CSizeT, flags: CInt, out_n: &mut CSSizeT) -> CInt { }
@@ -842,6 +833,27 @@ fun arg_len(i: CSizeT, out_len: &mut CSizeT) -> CInt { }
 # last; ERANGE when it does not fit (either way "out" is emptied).
 !ffi(symbol="sppc_arg")
 fun arg(i: CSizeT, out: CMutBytePtr, size: CSizeT) -> CInt { }
+
+!ffi(symbol="sppc_clock_gettime")
+fun clock_gettime(clock_id: CInt, out_tp: &mut CTimespec) -> CInt { }
+
+# A task's sleep waits in the async runtime (io_uring, or the thread's
+# completion port on Windows), the thread's other tasks running meanwhile;
+# anywhere else (no runtime, the blocking backend) it holds the thread for
+# the duration.
+!ffi(symbol="sppc_clock_nanosleep")
+fun clock_nanosleep(clock: CInt, flags: CInt, duration: &CTimespec) -> CInt { }
+
+# This thread's unsafe stack, made on first call: sized off the safe stack
+# it was actually given ("_sppc_thread_stack_size", the floor where that
+# cannot be read), so the two run out at roughly the same depth and neither
+# becomes a surprise limit on the other. Mapped as a task's stack is, with
+# a guard page at the low end (async/vmem.h). ENOMEM if it cannot be.
+!ffi(symbol="sppc_unsafe_stack_up")
+fun unsafe_stack_up() -> CInt { }
+
+!ffi(symbol="sppc_unsafe_stack_down")
+fun unsafe_stack_down() -> CVoid { }
 
 !ffi(symbol="sppc_pthread_create")
 fun pthread_create(start_routine: CClosure[(), CVoid], out: &mut CUInt64) -> CInt { }
@@ -962,9 +974,6 @@ fun stdout_write(buffer: CRefBytePtr, size: CSizeT, count: CSizeT, out_n: &mut C
 
 !ffi(symbol="sppc_stderr_write")
 fun stderr_write(buffer: CRefBytePtr, size: CSizeT, count: CSizeT, out_n: &mut CSSizeT) -> CInt { }
-
-!ffi(symbol="sppc_sendfile")
-fun sendfile(from_fd: CInt, to_fd: CInt, offset: &mut CInt64, count: CSizeT, out_n: &mut CSSizeT) -> CInt { }
 
 !ffi(symbol="sppc_deny_wx")
 fun deny_wx() -> CInt { }
