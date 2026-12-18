@@ -242,7 +242,7 @@ sup Flags {
     # effect.
     # @let flag: The flag, or mask of flags, to clear.
 
-    self.bits &= flag.bits.bit_not()
+    self.bits &= ~flag.bits
   }
 
   !public
@@ -331,7 +331,7 @@ sup Flags {
     # @ret: A new flag set holding the flags in this set that are not in
     #   `other`.
 
-    ret Flags(bits=self.bits & other.bits.bit_not())
+    ret Flags(bits=self.bits & ~other.bits)
   }
 
   !public
@@ -358,7 +358,7 @@ sup Flags {
     # into `all` and vice versa.
     # @ret: A new flag set holding the bitwise complement of this one.
 
-    ret Flags(bits=self.bits.bit_not())
+    ret Flags(bits=~self.bits)
   }
 }
 
@@ -415,6 +415,6 @@ sup Flags ext BitNot {
   !inline
   !versioned(base="1.0.0", new="1.0.0")
   fun bit_not(self) -> Self {
-    ret Flags(bits=self.bits.bit_not())
+    ret Flags(bits=~self.bits)
   }
 }
