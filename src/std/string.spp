@@ -16,6 +16,7 @@ use std::num::sized_integer_unsigned::SizedIntegerUnsigned
 use std::ops::add::Add
 use std::ops::add::AddAssign
 use std::ops::drop::Drop
+use std::ops::eq::Eq
 use std::ops::fwd::FwdMut
 use std::ops::fwd::FwdRef
 use std::ops::mul::Mul
@@ -506,6 +507,50 @@ sup [A: Alloc] Str[A] ext FwdRef[StrView] {
 
     let view = StrView(pointer=self.bytes.buffer.ptr(), length=self.bytes.length)
     gen &view
+  }
+}
+
+sup [A: Alloc] Str[A] ext Eq {
+  !versioned(base="1.0.0", new="1.0.0")
+  fun eq(&self, that: &Self) -> Bool {
+    # Two strings are equal when their bytes are. `==` between two `Str`s worked
+    # before through `FwdRef[StrView]`, but a forwarded method does not make
+    # `Str` an `Eq`, so containers bounded `T: Eq` (`Vec[Str]`, `Arr[Str, n]`)
+    # had no `==` without this.
+    # @let that: The other string.
+    # @ret: Whether the two hold the same bytes.
+
+    ret self.bytes == that.bytes
+  }
+
+  !versioned(base="1.0.0", new="1.0.0")
+  fun ne(&self, that: &Self) -> Bool {
+    # @let that: The other string.
+    # @ret: Whether the two hold different bytes.
+
+    ret self.bytes != that.bytes
+  }
+}
+
+sup [A: Alloc] Str[A] ext Eq[StrView] {
+  !versioned(base="1.0.0", new="1.0.0")
+  fun eq(&self, that: &StrView) -> Bool {
+    # A `Str` against a view (`text == "abc"`), as `StrView`'s own `eq`. Without
+    # this, `Str`'s `Eq` above would take the call and reject the view.
+    # @let that: The view to compare against.
+    # @ret: Whether the string holds the view's bytes.
+
+    let view = StrView(pointer=self.bytes.buffer.ptr(), length=self.bytes.length)
+    ret view.eq(that)
+  }
+
+  !versioned(base="1.0.0", new="1.0.0")
+  fun ne(&self, that: &StrView) -> Bool {
+    # @let that: The view to compare against.
+    # @ret: Whether the string's bytes differ from the view's.
+
+    let view = StrView(pointer=self.bytes.buffer.ptr(), length=self.bytes.length)
+    ret view.ne(that)
   }
 }
 
