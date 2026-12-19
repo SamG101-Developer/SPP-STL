@@ -1,5 +1,6 @@
 use std::num::sized_integer_signed::SizedIntegerSigned
 use std::num::sized_integer_unsigned::SizedIntegerUnsigned
+use std::mem::pointer::NonNull
 use std::serial::archive::SerialErr
 
 # The wire format: an integer is its bytes at its own width, least significant
@@ -15,6 +16,21 @@ fun write_integer[cmp w: U32 and w <= 64_u32](out: &mut Vec[U8], value: SizedInt
 !package
 fun write_integer[cmp w: U32 and w <= 64_u32](out: &mut Vec[U8], value: SizedIntegerSigned[w]) -> Void {
   write_bits(out, U64::from(value), w / 8_u32)
+}
+
+!package
+fun arr_from_vec[T, cmp n: USize](items: Vec[T]) -> Res[Arr[T, n], SerialErr] {
+  # The elements moved into an `Arr`, or `Fail` unless there are exactly `n`.
+  # Each slot of the uninitialised array is written once through a pointer, so
+  # no zeroed `T` is ever dropped.
+  case items.len() != n { ret Fail(err=SerialErr) }
+  let mut out = Arr[T, n]::uninit()
+  let mut i = 0_uz
+  loop item in items.iter_mov() {
+    NonNull[T]::from_mut(out[mut i]).write(item)
+    i += 1_uz
+  }
+  ret Pass(val=out)
 }
 
 !package
