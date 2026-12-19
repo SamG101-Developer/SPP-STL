@@ -116,6 +116,19 @@ cmp fun must_use() -> Void {
 }
 
 !public
+!annotation(target=Annotation::class)
+!versioned(base="1.1.0", new="1.1.0")
+cmp fun extends[..Ts]() -> Void {
+  # The `extends` annotation superimposes each type it is given over the class,
+  # as an empty block would: `!extends[Copy]` on `cls Point` is `sup Point ext
+  # Copy { }`, and on `cls Point[T]` is `sup [T] Point[T] ext Copy { }`. It is
+  # for markers, and for traits whose methods all have defaults; every check is
+  # the block's own. A conditional superimposition, such as `sup [T: Copy]
+  # Point[T] ext Copy { }`, is still written as a block.
+  # @let ..Ts: The types superimposed over the class.
+}
+
+!public
 !annotation(target=Annotation::all)
 !versioned(base="1.0.0", new="1.1.0")
 cmp fun cfg(
