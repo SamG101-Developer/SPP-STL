@@ -3,6 +3,9 @@ use std::ops::add::Add
 use std::ops::div::Div
 use std::ops::mul::Mul
 use std::ops::sub::Sub
+use std::serial::archive::Archive
+use std::serial::archive::AutoSerial
+use std::serial::archive::SerialErr
 
 !public
 !versioned(base="1.0.0", new="1.0.0")
@@ -23,6 +26,12 @@ cls Duration {
 
   !package seconds: U64
   !package nanoseconds: U64
+}
+
+sup Duration ext AutoSerial {
+  fun serialize(&mut self, ar: &mut Archive) -> Res[Void, SerialErr] {
+    ret ar.transfer(&mut self.seconds, &mut self.nanoseconds)
+  }
 }
 
 sup Duration ext Copy { }

@@ -445,7 +445,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] {
     # cleared (section 3-1). "align" has to be a power of two.
     case align.is_pow_of_two().not {
       std::abort::abort("align_down: the alignment must be a power of two") }
-    ret self & (align - Self::one()).bit_not()
+    ret self & ~(align - Self::one())
   }
 
   !public
@@ -458,7 +458,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] {
     case align.is_pow_of_two().not {
       std::abort::abort("align_up: the alignment must be a power of two") }
     let mask = align - Self::one()
-    ret (self + mask) & mask.bit_not()
+    ret (self + mask) & ~mask
   }
 }
 
