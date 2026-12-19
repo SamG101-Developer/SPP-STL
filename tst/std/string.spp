@@ -33,6 +33,35 @@ fun test_string_view_equality_is_bounded_by_length() -> Void {
 }
 
 !test(group="std/string")
+fun test_strings_compare_by_their_bytes() -> Void {
+  std::debug::assert(Str::from("héllo") == Str::from("héllo"), "the same bytes")
+  std::debug::assert(Str::from("abc") != Str::from("abd"), "a differing byte")
+  std::debug::assert(Str::from("abc") != Str::from("abcd"), "a prefix is not equal")
+  std::debug::assert(Str::new() == Str::from(""), "empty strings, however made")
+  std::debug::assert((Str::from("abc") != Str::from("abc")).not, "ne agrees with eq")
+  std::debug::assert(Str::from("héllo") == "héllo", "a Str against a view")
+  std::debug::assert(Str::from("abc") != "abcd", "and a longer view differs")
+}
+
+!test(group="std/string")
+fun test_containers_of_strings_compare() -> Void {
+  # "Str" is an "Eq" itself, not only through "StrView", so containers bounded "T: Eq" compare them.
+  let mut a = Vec[Str]::new()
+  a.append(Str::from("x"))
+  a.append(Str::from("héllo"))
+  let mut b = a.clone()
+  std::debug::assert(a == b, "equal vecs")
+  b[mut 1_uz]@ = Str::from("hello")
+  std::debug::assert(a != b, "vecs differing in one element")
+
+  let c = Arr[Str, 2_uz]::from_fn(|i: USize| Str::from(i))
+  let d = Arr[Str, 2_uz]::from_fn(|i: USize| Str::from(i))
+  let e = Arr[Str, 2_uz]::from_fn(|i: USize| Str::from(i + 1_uz))
+  std::debug::assert(c == d, "equal arrays")
+  std::debug::assert(c != e, "differing arrays")
+}
+
+!test(group="std/string")
 fun test_an_empty_string_has_no_length() -> Void {
   let s = Str::from("")
   std::debug::assert(s.len() == 0_uz, "no bytes")

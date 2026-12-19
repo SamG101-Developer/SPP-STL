@@ -40,7 +40,7 @@ cls Archive {
   output: Vec[U8]
   input: Vec[U8]
   pos: USize
-  loading: Bool
+  !package loading: Bool
 }
 
 sup Archive {
@@ -349,5 +349,41 @@ sup [T: WireScalar and Serializer] Vec[T] ext Serializer {
       pos += width
     }
     ret Pass(val=out)
+  }
+}
+
+sup [T: Serializer, cmp n: USize] Arr[T, n] ext Serializer {
+  # An `Arr` is written as a `Vec` of the same elements is, so the two load as
+  # each other; loading one needs exactly `n` elements, else `Fail`.
+
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let mut ar = Archive()
+    loop item in obj.iter_mut() {
+      ar.write(item).unwrap()
+    }
+    ret ar.take_output()
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    ret detail::arr_from_vec[T, n](Vec[T]::load(bytes)?)
+  }
+}
+
+sup [T: WireScalar and Serializer, cmp n: USize] Arr[T, n] ext Serializer {
+  # As a `Vec` of a `WireScalar`: the element width as one byte, then the
+  # elements back to back.
+
+  fun save(obj: &mut Self) -> Vec[U8] {
+    let width = T::wire_width()
+    let mut out = Vec[U8]::new_with_capacity(1_uz + n * USize::from(width))
+    out.append(width)
+    loop item in obj.iter_ref() {
+      item.write_wire(&mut out)
+    }
+    ret out
+  }
+
+  fun load(bytes: &View[U8]) -> Res[Self, SerialErr] {
+    ret detail::arr_from_vec[T, n](Vec[T]::load(bytes)?)
   }
 }
