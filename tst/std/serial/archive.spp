@@ -297,6 +297,59 @@ fun test_nested_vecs_round_trip() -> Void {
   std::debug::assert(Vec[Vec[U8]]::load(&bytes).unwrap() == outer, "the outer is generic, each inner the scalar form")
 }
 
+!test(group="std/serial")
+fun test_an_arr_of_scalars_is_written_as_a_vec() -> Void {
+  let mut a = Arr[U16, 3_uz]::new_filled(0_u16)
+  a[mut 0_uz]@ = 1_u16
+  a[mut 1_uz]@ = 258_u16
+  a[mut 2_uz]@ = 65535_u16
+  let bytes = Arr[U16, 3_uz]::save(&mut a)
+  std::debug::assert(bytes.len() == 7_uz, "the width byte and three elements of two bytes")
+  std::debug::assert(bytes[0_uz]@ == 2_u8, "the width")
+  std::debug::assert(Arr[U16, 3_uz]::load(&bytes).unwrap() == a, "and it reads back")
+
+  let mut v = Vec[U16]::new()
+  v.append(1_u16)
+  v.append(258_u16)
+  v.append(65535_u16)
+  std::debug::assert(bytes == Vec[U16]::save(&mut v), "the same bytes as a Vec of the same elements")
+  std::debug::assert(Vec[U16]::load(&bytes).unwrap() == v, "so a Vec loads from an Arr")
+
+  let wide = Arr[U32, 3_uz]::load(&bytes).unwrap()
+  std::debug::assert(wide[2_uz]@ == 65535_u32, "and widens as a Vec does")
+}
+
+!test(group="std/serial")
+fun test_an_arr_loads_only_its_own_length() -> Void {
+  let mut a = Arr[S32, 2_uz]::new_filled(-7_s32)
+  let bytes = Arr[S32, 2_uz]::save(&mut a)
+  std::debug::assert(Arr[S32, 3_uz]::load(&bytes).is_fail(), "too few elements")
+  std::debug::assert(Arr[S32, 1_uz]::load(&bytes).is_fail(), "too many elements")
+
+  let mut empty = Arr[S32, 0_uz]::new_filled(0_s32)
+  let none = Arr[S32, 0_uz]::save(&mut empty)
+  std::debug::assert(none.len() == 1_uz, "an empty Arr is its width alone")
+  std::debug::assert(Arr[S32, 0_uz]::load(&none).is_pass(), "and reads back")
+}
+
+!test(group="std/serial")
+fun test_an_arr_of_other_values_round_trips() -> Void {
+  let mut texts = Arr[Str, 3_uz]::from_fn(|i: USize| Str::from(i))
+  texts[mut 1_uz]@ = Str::from("héllo")
+  let bytes = Arr[Str, 3_uz]::save(&mut texts)
+  let back = Arr[Str, 3_uz]::load(&bytes).unwrap()
+  std::debug::assert(back[0_uz]@ == Str::from("0"), "the first")
+  std::debug::assert(back[1_uz]@ == Str::from("héllo"), "each element length-prefixed")
+  std::debug::assert(back[2_uz]@ == Str::from("2"), "the last")
+  std::debug::assert(Vec[Str]::load(&bytes).unwrap().len() == 3_uz, "the same bytes as a Vec[Str]")
+  std::debug::assert(Arr[Str, 2_uz]::load(&bytes).is_fail(), "but only its own length")
+
+  let mut rows = Arr[Arr[U8, 2_uz], 2_uz]::new_filled(Arr[U8, 2_uz]::new_filled(9_u8))
+  rows[mut 1_uz]@[mut 0_uz]@ = 4_u8
+  let nested = Arr[Arr[U8, 2_uz], 2_uz]::save(&mut rows)
+  std::debug::assert(Arr[Arr[U8, 2_uz], 2_uz]::load(&nested).unwrap() == rows, "the outer is generic, each inner the scalar form")
+}
+
 cls Point {
   !public x: S32
   !public label: Str
