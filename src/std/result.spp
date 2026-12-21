@@ -1,13 +1,16 @@
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::ops::drop::Drop
 use std::ops::eq::Eq
 use std::ops::try::Try
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Pass[T] {
   # The `Pass` class represents a successful result value. It is a generic class
   # that can hold a value of any type `T`. The `Pass` class is used in
@@ -25,7 +28,7 @@ cls Pass[T] {
 
 !public
 !must_use
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Fail[E] {
   # The `Fail` class represents a failed result value. It is a generic class
   # that can hold an error of any type `E`. The `Fail` class is used in
@@ -54,7 +57,7 @@ sup [T, E] Res[T, E] {
   # types.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_pass(&self) -> Bool {
     # The `is_pass` method checks if the result is in the `Pass` state. It
     # returns `true` if the result is `Pass`, and `false` if it is `Fail`. This
@@ -66,7 +69,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_fail(&self) -> Bool {
     # The `is_fail` method checks if the result is in the `Fail` state. It
     # returns `true` if the result is `Fail`, and `false` if it is `Pass`. This
@@ -78,7 +81,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_pass_and[F: FunMov[(T,), Bool]](self, mut pred: F) -> Bool {
     # The `is_pass_and` method checks if the result contains a value, and if so,
     # applies the predicate to that value. If the result is `Fail`, or if the
@@ -114,7 +117,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_fail_and[F: FunMov[(E,), Bool]](self, mut pred: F) -> Bool {
     # The `is_fail_and` method checks if the result contains an error, and if
     # so, applies the predicate to that error. If the result is `Pass`, or if
@@ -150,7 +153,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_fail_or[F: FunMov[(T,), Bool]](self, mut pred: F) -> Bool {
     # The `is_fail_or` method checks if the result is `Fail`, or if it is `Pass`
     # and the predicate returns true for the value inside. If the result is
@@ -188,7 +191,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun and_[U](self, that: Res[U, E]) -> Res[U, E] {
     # The `and_` method checks if this result contains a value, and if so,
     # returns the other result. If this result is `Fail`, then `and_` returns
@@ -217,7 +220,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun and_then[U, F: FunMov[(T,), Res[U, E]]](self, mut pred: F) -> Res[U, E] {
     # The `and_then` method checks if this result contains a value, and if so,
     # applies the predicate to that value and returns the result. If this result
@@ -252,7 +255,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ior_[E](self, that: Res[T, E]) -> Res[T, E] {
     # The `ior_` method checks if this result contains a value, and if so,
     # returns this result. If this result is `Fail`, then `ior_` returns the
@@ -280,7 +283,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ior_else[F: FunMov[(E,), Res[T, F]]](self, mut pred: F) -> Res[T, E] {
     # The `ior_else` method checks if this result contains a value, and if so,
     # returns this result. If this result is `Fail`, then `ior_else` returns the
@@ -310,7 +313,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun map[U, F: FunMov[(T,), U]](self, mut pred: F) -> Res[U, E] {
     # The `map` method checks if this result contains a value, and if so,
     # applies the predicate to that value and returns the result wrapped in
@@ -340,7 +343,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun map_err[E2, F: FunMov[(E,), E2]](self, mut pred: F) -> Res[T, E2] {
     # The `map_err` method checks if this result contains an error, and if so,
     # applies the predicate to that error and returns the result wrapped in
@@ -369,7 +372,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun map_or[U, F: FunMov[(T,), U]](self, default: U, mut f: F) -> U {
     # The `map_or` method checks if this result contains a value, and if so,
     # applies the function to that value and returns the result. If this result
@@ -400,7 +403,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun map_or_else[U, D: FunMov[(E,), U], F: FunMov[(T,), U]](self, mut default: D, mut f: F) -> U {
     # The `map_or_else` method checks if this result contains a value, and if
     # so, applies the function to that value and returns the result. If this
@@ -436,7 +439,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pass_opt(self) -> Opt[T] {
     # The `pass_opt` method checks if this result contains a value, and if so,
     # returns the value wrapped in `Some`. If this result is `Fail`, then
@@ -455,7 +458,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fail_opt(self) -> Opt[E] {
     # The `fail_opt` method checks if this result contains an error, and if so,
     # returns the error wrapped in `Some`. If this result is `Pass`, then
@@ -474,7 +477,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun unwrap(self) -> T {
     # The `unwrap` method checks if this result contains a value, and if so,
     # returns the value. If this result is `Fail`, then `unwrap` aborts the
@@ -493,7 +496,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun unwrap_or(self, default: T) -> T {
     # The `unwrap_or` method checks if this result contains a value, and if so,
     # returns the value. If this result is `Fail`, then `unwrap_or` returns the
@@ -515,7 +518,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun unwrap_or_else[F: FunMov[(E,), T]](self, mut default: F) -> T {
     # The `unwrap_or_else` method checks if this result contains a value, and if
     # so, returns the value. If this result is `Fail`, then `unwrap_or_else`
@@ -540,7 +543,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun expect(self, msg: &StrView) -> T {
     # The `expect` method checks if this result contains a value, and if so,
     # returns the value. If this result is `Fail`, then `expect` aborts the
@@ -565,7 +568,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun unwrap_err(self) -> E {
     # The `unwrap_err` method checks if this result contains an error, and if
     # so, returns the error. If this result is `Pass`, then `unwrap_err` aborts
@@ -583,7 +586,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun expect_err(self, msg: &StrView) -> E {
     # The `expect_err` method checks if this result contains an error, and if
     # so, returns the error. If this result is `Pass`, then `expect_err` aborts
@@ -605,7 +608,7 @@ sup [T, E] Res[T, E] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun zip[U](self, that: Res[U, E]) -> Res[(T, U), E] {
     # The `zip` method combines this result with another result, returning a new
     # result that contains a tuple of the values inside both results if they are
@@ -653,7 +656,7 @@ sup [T, E] Res[T, E] ext Try[Pass[T], Fail[E], T] {
   # only if the result is in the Pass state do we have a value, so we check for
   # that.
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun op_is_value(&self) -> Bool {
     # The `op_is_value` method checks if this result is in the value state,
     # which means it contains a value wrapped in `Pass`, so we pattern match on
@@ -666,7 +669,7 @@ sup [T, E] Res[T, E] ext Try[Pass[T], Fail[E], T] {
     ret self is Pass(..)
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun op_as_residual(self) -> Fail[E] {
     # The `op_as_residual` method extracts the error state from this result, as
     # a bare `Fail[E]` rather than as a `Res[T, E]`. Dropping the value type is
@@ -686,7 +689,7 @@ sup [T, E] Res[T, E] ext Try[Pass[T], Fail[E], T] {
     }
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun op_as_value(self) -> T {
     # The `op_as_value` method extracts the value from this result if it is in
     # the value state. This method is used by the "?" operator to extract the
@@ -711,7 +714,7 @@ sup [T: Eq, E: Eq] Res[T, E] ext Eq {
   # implement the `Eq` trait, which allows for equality comparisons between
   # results.
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun eq(&self, that: &Self) -> Bool {
     # The `eq` method checks if this result is equal to another result. Two
     # results are considered equal if they are both `Pass` and the values inside
@@ -739,7 +742,7 @@ sup [T: Eq, E: Eq] Res[T, E] ext Eq {
     }
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ne(&self, that: &Self) -> Bool {
     # The `ne` method checks if this result is not equal to another result. Two
     # results are considered not equal if they are not both `Pass` with equal
@@ -769,7 +772,7 @@ sup [T: Eq, E: Eq] Res[T, E] ext Eq {
 }
 
 sup [T: Format, E: Format] Res[T, E] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a result as `Pass(value)` or `Fail(error)`. The placeholder's spec
     # applies to the value or error inside, so `{:x}` of `Pass(val=255)` is
@@ -793,7 +796,7 @@ sup [T: Format, E: Format] Res[T, E] ext Format {
 }
 
 sup [E: Format] Res[Void, E] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a result with a `Void` value as `Pass(())` or `Fail(error)`, the
     # spec applying to the error. `Void` has no `Format` impl, so this does not
@@ -820,7 +823,7 @@ sup [E: Format] Res[Void, E] ext Format {
 }
 
 sup [T: Format] Res[T, Void] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a result with a `Void` error as `Pass(value)` or `Fail(())`, the
     # spec applying to the value. A stopgap: see `Res[Void, E]` above.
@@ -840,7 +843,7 @@ sup [T: Format] Res[T, Void] ext Format {
 }
 
 sup Res[Void, Void] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a result with a `Void` value and error as `Pass(())` or `Fail(())`.
     # A stopgap: see `Res[Void, E]` above.
@@ -852,5 +855,25 @@ sup Res[Void, Void] ext Format {
 
     formatter.write_str("Fail(())")
     ret Pass[Void]()
+  }
+}
+
+sup [T: Hash, E: Hash] Res[T, E] ext Hash {
+  !always_inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed which case it is, `Pass` as the `U8` 0 and `Fail` as 1, then the
+    # value or error, so a `Pass` and a `Fail` of equal contents do not meet.
+
+    case self of {
+      is Pass(&val as value) {
+        state.write_u8(0_u8)
+        value.hash(state)
+      }
+      is Fail(&err as error) {
+        state.write_u8(1_u8)
+        error.hash(state)
+      }
+    }
   }
 }

@@ -85,3 +85,24 @@ fun test_a_buffer_of_a_non_copyable_element() -> Void {
   let back = buf.take_at(0_uz).unwrap()
   std::debug::assert(back.len() == 1_uz, "the vector came back out of the slot")
 }
+# The unchecked borrows reach the same slot "place_at" wrote, and leave it holding its element: the buffer still owns
+# it, so it is taken back out (or cleared) at the end, as an owner would.
+!test(group="std/mem/raw_buf")
+fun test_an_unchecked_borrow_reads_the_slot_in_place() -> Void {
+  let mut buf = std::mem::raw_buf::RawBuf[Str]::new_with_capacity(4_uz)
+  buf.place_at(2_uz, Str::from("two"))
+  buf.place_at(3_uz, Str::from("three"))
+  std::debug::assert(buf.index_ref_unchecked(2_uz) == "two", "the slot asked for")
+  std::debug::assert(buf.index_ref_unchecked(3_uz) == "three", "and its neighbour, separately")
+  std::debug::assert(buf.take_at(2_uz).unwrap() == "two", "borrowing left the element in place")
+  buf.clear_range(3_uz, 1_uz)
+}
+
+!test(group="std/mem/raw_buf")
+fun test_an_unchecked_mutable_borrow_writes_the_slot_in_place() -> Void {
+  let mut buf = std::mem::raw_buf::RawBuf[Str]::new_with_capacity(2_uz)
+  buf.place_at(1_uz, Str::from("hello"))
+  let element = buf.index_mut_unchecked(1_uz)
+  element.append_str(" world")
+  std::debug::assert(buf.take_at(1_uz).unwrap() == "hello world", "the write landed in the slot")
+}

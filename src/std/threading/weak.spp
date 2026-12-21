@@ -10,7 +10,7 @@ use std::threading::arc::Arc
 use std::threading::arc::ArcCounts
 
 !public !smart_pointer
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Weak[T, A: Alloc=GlobalAlloc] {
   # A non-owning handle to an `Arc`'s block: it keeps the block alive but not
   # the value, so it can be upgraded back to an `Arc` for as long as one strong
@@ -35,7 +35,7 @@ sup [T, A: Alloc] Weak[T, A] {
 
 sup [T, A: Alloc and Clone] Weak[T, A] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun upgrade(&self) -> Opt[Arc[T, A]] {
     # Try to revive a strong handle. Reading the count and then incrementing it
     # would not do: another thread can take the count to zero and destroy the
@@ -58,7 +58,7 @@ sup [T, A: Alloc and Clone] Weak[T, A] {
 }
 
 sup [T, A: Alloc and Clone] Weak[T, A] ext Clone {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun clone(&self) -> Self {
     # Another weak handle to the same block. Like `Arc::downgrade` this bumps
     # only the weak count, so the block stays alive while any weak handle does,
@@ -72,7 +72,7 @@ sup [T, A: Alloc and Clone] Weak[T, A] ext Clone {
 }
 
 sup [T, A: Alloc] Weak[T, A] ext Drop {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # Drop one weak handle. A weak handle never owns the value, so nothing is
     # destroyed here. The block is freed by whoever takes the weak count to

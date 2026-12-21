@@ -11,7 +11,7 @@ use std::ops::fwd::FwdRef
 use std::rc::weak::Weak
 
 !package
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls RcCounts {
   # The counts in front of every `Rc`'s value (`std::mem::header`). Plain
   # counts, not atomic: the difference between this and
@@ -27,7 +27,7 @@ cls RcCounts {
 }
 
 !package !always_inline
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun counts[T](value: NonNull[T]) -> NonNull[RcCounts] {
   # The counts of the block an `Rc` or `Weak` points into.
   # @type T: The shared value's type.
@@ -38,7 +38,7 @@ fun counts[T](value: NonNull[T]) -> NonNull[RcCounts] {
 }
 
 !public !smart_pointer !thread_hazard
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Rc[T, A: Alloc=GlobalAlloc] {
   # A single-threaded, reference-counted shared owner of a heap-allocated value,
   # the same as `Rc` in Rust. Cloning an `Rc` produces another handle to the
@@ -59,7 +59,7 @@ cls Rc[T, A: Alloc=GlobalAlloc] {
 
 sup [T] Rc[T] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new(val: T) -> Rc[T] {
     # Create a new `Rc` over `val`, using the global allocator for the block.
     # @let val: The value to be allocated on the heap and shared.
@@ -71,7 +71,7 @@ sup [T] Rc[T] {
 
 sup [T, A: Alloc] Rc[T, A] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_in(val: T, alloc: A) -> Rc[T, A] {
     # Create a new `Rc` by allocating a block with the given allocator and
     # moving `val` into it. The strong count starts at one for the handle
@@ -86,7 +86,7 @@ sup [T, A: Alloc] Rc[T, A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun strong_count(&self) -> USize {
     # How many `Rc` handles are currently sharing the value.
     # @ret: The number of `Rc` handles sharing the value.
@@ -96,7 +96,7 @@ sup [T, A: Alloc] Rc[T, A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun weak_count(&self) -> USize {
     # How many `Weak` handles currently point at the block. The count held
     # collectively by the strong handles is not one of them, so it is
@@ -111,7 +111,7 @@ sup [T, A: Alloc] Rc[T, A] {
 
 sup [T, A: Alloc and Clone] Rc[T, A] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun downgrade(&self) -> Weak[T, A] {
     # Create a `Weak` handle to the same block. This never touches the strong
     # count, so it never keeps the value alive; it only keeps the block itself
@@ -132,7 +132,7 @@ sup [Base, A: Alloc] Rc[dyn Base, A] {
   # @type A: The allocator the value was allocated with.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun downcast[Derived: Base](self) -> Res[Rc[Derived, A], Rc[dyn Base, A]] {
     # Take this share of the value back as the `Derived` it may really be: the
     # same allocation and counts, typed as one, when it is exactly a `Derived`
@@ -150,14 +150,14 @@ sup [Base, A: Alloc] Rc[dyn Base, A] {
 }
 
 sup [T, A: Alloc] Rc[T, A] ext FwdRef[T] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor fwd_ref(&self) -> GenOnce[&T] {
     gen &self.pointer
   }
 }
 
 sup [T, A: Alloc and Clone] Rc[T, A] ext Clone {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun clone(&self) -> Self {
     # Another handle to the same value, bumping the strong count. The counts are
     # reached through a fresh pointer to them, a local `mut` copy, which is what
@@ -172,7 +172,7 @@ sup [T, A: Alloc and Clone] Rc[T, A] ext Clone {
 }
 
 sup [T, A: Alloc] Rc[T, A] ext Drop {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # Drop one handle. The last one destroys the value, then releases the weak
     # count the strong handles held collectively; whichever of that and the last

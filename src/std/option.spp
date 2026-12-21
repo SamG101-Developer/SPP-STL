@@ -1,13 +1,16 @@
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::ops::drop::Drop
 use std::ops::eq::Eq
 use std::ops::try::Try
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Some[T] {
   # The `Some` class represents an optional value that is present. It is a
   # generic class that can hold a value of any type `T`. The `Some` class is
@@ -24,7 +27,7 @@ cls Some[T] {
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls None {
   # The `None` class represents an optional value that is not present. It is a
   # zero-sized type that does not hold any value, allowing ti to be specified as
@@ -42,7 +45,7 @@ sup [T] Opt[T] {
   # value based on a condition, and transforming the value inside the optional.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_some(&self) -> Bool {
     # The `is_some` method checks if the optional is in the `Some` state. It
     # returns `true` if the optional is `Some`, and `false` if it is `None`.
@@ -55,7 +58,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_none(&self) -> Bool {
     # The `is_none` method checks if the optional is in the `None` state. It
     # returns `true` if the optional is `None`, and `false` if it is `Some`.
@@ -68,7 +71,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_some_and[P: FunMov[(T,), Bool]](self, mut pred: P) -> Bool {
     # The `is_some_and` method checks if the optional contains a value, and if
     # so, applies the predicate to that value. If the optional is `None`, or if
@@ -102,7 +105,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_none_or[P: FunMov[(T,), Bool]](self, mut pred: P) -> Bool {
     # The `is_none_or` method checks if the optional is `None`, or if it is
     # `Some` and the predicate returns true for the value inside. If the
@@ -139,7 +142,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun and_[U](self, that: Opt[U]) -> Opt[U] {
     # The `and_` method checks if this optional contains a value, and if so,
     # returns the other optional. If this optional is `None`, then `and_`
@@ -163,7 +166,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun and_then[U, P: FunMov[(T,), Opt[U]]](self, mut pred: P) -> Opt[U] {
     # The `and_then` method checks if this optional contains a value, and if so,
     # applies the predicate to that value and returns the result. If this
@@ -193,7 +196,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ior_(self, that: Opt[T]) -> Opt[T] {
     # The `ior_` method checks if this optional contains a value, and if so,
     # returns this optional. If this optional is `None`, then `ior_` returns the
@@ -215,7 +218,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ior_else[F: FunMov[(), Opt[T]]](self, mut that: F) -> Opt[T] {
     # The `ior_else` method checks if this optional contains a value, and if so,
     # returns this optional. If this optional is `None`, then `ior_else` returns
@@ -239,7 +242,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun xor(self, that: Opt[T]) -> Opt[T] {
     # The `xor` method checks if exactly one of this optional and the other
     # optional contains a value, and if so, returns that value wrapped in
@@ -272,7 +275,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun filter[P: FunMov[(&T,), Bool]](self, mut pred: P) -> Opt[T] {
     # The `filter` method checks if this optional contains a value, and if so,
     # applies the predicate to that value. If this optional is `None`, then
@@ -303,7 +306,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun map[U, F: FunMov[(T,), U]](self, mut func: F) -> Opt[U] {
     # The `map` method checks if this optional contains a value, and if so,
     # applies the predicate to that value and returns the result wrapped in
@@ -333,7 +336,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun map_or[U, F: FunMov[(T,), U]](self, default: U, mut f: F) -> U {
     # The `map_or` method checks if this optional contains a value, and if so,
     # applies the function to that value and returns the result. If this
@@ -364,7 +367,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun map_or_else[U, D: FunMov[(), U], F: FunMov[(T,), U]](self, mut default: D, mut f: F) -> U {
     # The `map_or_else` method checks if this optional contains a value, and if
     # so, applies the function to that value and returns the result. If this
@@ -404,7 +407,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pass_or[E](self, err: E) -> Res[T, E] {
     # The `pass_or` method checks if this optional contains a value, and if so,
     # returns the value wrapped in `Pass`. If this optional is `None`, then
@@ -430,7 +433,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pass_or_else[E, F: FunMov[(), E]](self, mut err: F) -> Res[T, E] {
     # The `pass_or_else` method checks if this optional contains a value, and if
     # so, returns the value wrapped in `Pass`. If this optional is `None`, then
@@ -460,7 +463,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun unwrap(self) -> T {
     # The `unwrap` method checks if this optional contains a value, and if so,
     # returns the value. If this optional is `None`, then `unwrap` aborts the
@@ -480,7 +483,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun unwrap_or(self, default: T) -> T {
     # The `unwrap_or` method checks if this optional contains a value, and if
     # so, returns the value. If this optional is `None`, then `unwrap_or`
@@ -502,7 +505,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun unwrap_or_default(self) -> T {
     # The `unwrap_or_default` method checks if this optional contains a value,
     # and if so, returns the value. If this optional is `None`, then
@@ -522,7 +525,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun unwrap_or_else[F: FunMov[(), T]](self, mut default: F) -> T {
     # The `unwrap_or_else` method checks if this optional contains a value, and
     # if so, returns the value. If this optional is `None`, then
@@ -547,7 +550,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun expect(self, msg: &StrView) -> T {
     # The `expect` method checks if this optional contains a value, and if so,
     # returns the value. If this optional is `None`, then `expect` aborts the
@@ -573,7 +576,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun replace(&mut self, mut val: T) -> Opt[T] {
     # The `replace` method replaces the value inside this optional with the
     # provided value, and returns the old value wrapped in `Some`. If this
@@ -591,7 +594,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun take(&mut self) -> Opt[T] {
     # The `take` method takes the value out of this optional, leaving a `None`
     # in its place. If this optional is `Some`, then `take` returns the value
@@ -604,7 +607,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun take_if[P: FunMov[(&T,), Bool]](&mut self, mut pred: P) -> Opt[T] {
     # The `take_if` method takes the value out of this optional if it satisfies
     # the provided predicate, leaving a `None` in its place. If this optional is
@@ -630,7 +633,7 @@ sup [T] Opt[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun zip[U](self, that: Opt[U]) -> Opt[(T, U)] {
     # The `zip` method combines this optional with another optional, returning a
     # new optional that contains a tuple of the values inside both optionals if
@@ -666,7 +669,7 @@ sup [T] Opt[Opt[T]] {
   # Additional method for nested optional types.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun flatten(self) -> Opt[T] {
     # The `flatten` method takes an optional that contains another optional, and
     # returns a new optional that contains the value inside the inner optional
@@ -704,7 +707,7 @@ sup [T] Opt[T] ext Try[Some[T], None, T] {
   # tell the compiler how to check if an optional type is in the value state or
   # not, so it knows whether to propagate the error state or not.
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun op_is_value(&self) -> Bool {
     # The `op_is_value` method checks if this optional is in the value state,
     # which means it contains a value wrapped in `Some`, so we pattern match on
@@ -717,7 +720,7 @@ sup [T] Opt[T] ext Try[Some[T], None, T] {
     ret self is Some(..)
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun op_as_residual(self) -> None {
     # The `op_as_residual` method produces the value to propagate when this
     # optional is in the empty state. There is nothing to extract, because
@@ -731,7 +734,7 @@ sup [T] Opt[T] ext Try[Some[T], None, T] {
     ret None
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun op_as_value(self) -> T {
     # The `op_as_value` method extracts the value from this optional if it is in
     # the value state. This method is used by the "?" operator to extract the
@@ -753,7 +756,7 @@ sup [T, U] Opt[(T, U)] {
   # Additional method for optional types that contain a tuple of two values.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun unzip(self) -> (Opt[T], Opt[U]) {
     # The `unzip` method takes an optional that contains a tuple of two values,
     # and returns a tuple of two optionals, where the first optional contains
@@ -777,7 +780,7 @@ sup [T: Eq] Opt[T] ext Eq {
   # Additional methods for optional types that contain values that implement the
   # `Eq` trait, which allows for equality comparisons between optionals.
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun eq(&self, that: &Self) -> Bool {
     # The `eq` method checks if this optional is equal to another optional. Two
     # optionals are considered equal if they are both `None`, or if they are
@@ -805,7 +808,7 @@ sup [T: Eq] Opt[T] ext Eq {
     }
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ne(&self, that: &Self) -> Bool {
     # The `ne` method checks if this optional is not equal to another optional.
     # Two optionals are considered not equal if they are not both `None`, or if
@@ -835,7 +838,7 @@ sup [T: Eq] Opt[T] ext Eq {
 }
 
 sup [T: Format] Opt[T] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format an optional as `Some(value)` or `None`. The placeholder's spec
     # applies to the value inside, so `{:>3}` of `Some(val=7)` is `Some(  7)`;
@@ -856,7 +859,7 @@ sup [T: Format] Opt[T] ext Format {
 }
 
 sup Opt[Void] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format an optional over `Void` as `Some(())` or `None`. `Void` has no
     # `Format` impl, so this does not overlap the impl for `T: Format`.
@@ -876,5 +879,24 @@ sup Opt[Void] ext Format {
 
     formatter.write_str("Some(())")
     ret Pass[Void]()
+  }
+}
+
+sup [T: Hash] Opt[T] ext Hash {
+  !always_inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed which case it is, `None` as the `U8` 0 and `Some` as 1, then the
+    # value of a `Some`, so `None` and `Some` of a value that writes nothing do
+    # not meet.
+
+    case self of {
+      is Some(&val as value) {
+        state.write_u8(1_u8)
+        value.hash(state)
+        ret
+      }
+    }
+    state.write_u8(0_u8)
   }
 }

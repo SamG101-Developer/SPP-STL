@@ -1,5 +1,8 @@
 use std::annotations::intrinsic
 use std::annotations::versioned
+use std::llvm::always_inline
+use std::hash::Hash
+use std::hash::Hasher
 use std::iterator::Iterator
 use std::mem::pointer::NonNull
 use std::ops::eq::Eq
@@ -7,7 +10,7 @@ use std::ops::idx::SliceMut
 use std::ops::idx::SliceRef
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Utf8Err {
   !public valid_up_to: USize
   !public error_len: Opt[USize]
@@ -16,7 +19,7 @@ cls Utf8Err {
 sup Utf8Err ext Copy { }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls StrView {
   # The `StrView` type is a view into a UTF-8 encoded string. It is valid UTF-8
   # but not nul-terminated: it is a pointer and a length into bytes that carry
@@ -35,7 +38,7 @@ cls StrView {
 sup StrView {
   #
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun len(&self) -> USize {
     # The `len` method gets length of this string in bytes. This is not
     # necessarily the number of characters, as some characters may be multiple
@@ -46,7 +49,7 @@ sup StrView {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ptr(&self) -> NonNull[U8] {
     # The `ptr` method returns a non-null pointer to the first element of the
     # view. This pointer is guaranteed to be valid for the lifetime of the view
@@ -57,7 +60,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_empty(&self) -> Bool {
     # The `is_empty` method checks if this `StrView` is empty, meaning it has a
     # length of 0 bytes. An empty string is a valid UTF-8 string.
@@ -67,7 +70,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ceil_char_boundary(&self, index: USize) -> USize {
     # The `ceil_char_boundary` method returns the smallest index greater than or
     # equal to `index` that is a valid character boundary in this `StrView`. If
@@ -92,7 +95,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor chars(&self) -> Iterator[Char] {
     # The `chars` method returns an iterator over the characters of this
     # `StrView`. Each character is a valid UTF-8 character, and the iterator
@@ -148,7 +151,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor char_indices(&self) -> Iterator[(USize, Char)] {
     # The `char_indices` method returns an iterator over the characters of this
     # `StrView`, along with their byte indices. Each character is a valid UTF-8
@@ -167,7 +170,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor bytes(&self) -> Iterator[U8] {
     # The `bytes` method returns an iterator over the bytes of this `StrView`.
     # The bytes might make up valid UTF-8 characters, but they are not
@@ -179,7 +182,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor bytes_ref(&self) -> Iterator[&U8] {
     # The `bytes_ref` method returns an iterator over immutable borrows of the
     # bytes of this `StrView`. It is the read-only mirror of the package-only
@@ -190,7 +193,7 @@ sup StrView {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor bytes_mut(&mut self) -> Iterator[&mut U8] {
     # The `bytes_mut` method returns an iterator over mutable borrows of the
     # bytes of this `StrView`. This method will be used when mutating the bytes
@@ -203,7 +206,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun find(&self, needle: &StrView) -> Opt[USize] {
     # The `find` method searches for the first occurrence of the `needle` in
     # this `StrView` (the haystack) and returns the byte index of the start of
@@ -232,7 +235,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun find_if[F: FunMut[(Char,), Bool]](&self, mut predicate: F) -> Opt[USize] {
     # The `find_if` method searches for the first character in this `StrView`
     # that satisfies the given predicate and returns the byte index of that
@@ -253,7 +256,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun find_char(&self, needle: Char) -> Opt[USize] {
     # The `find_char` method searches for the first occurrence of the character
     # `needle` in this `StrView` and returns its byte index, or `None` if it
@@ -271,7 +274,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun rfind(&self, needle: &StrView) -> Opt[USize] {
     #
     # @let needle:
@@ -305,7 +308,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun rfind_if[F: FunMut[(Char,), Bool]](&self, mut predicate: F) -> Opt[USize] {
     #
     # @type F:
@@ -322,7 +325,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun rfind_char(&self, needle: Char) -> Opt[USize] {
     # The `rfind_char` method searches for the last occurrence of the character
     # `needle` in this `StrView` and returns its byte index, or `None` if it
@@ -338,7 +341,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun eq_fold(&self, that: &StrView) -> Bool {
     # Whether two strings are equal once ASCII letters are case-folded (modelled
     # on Go's `strings.EqualFold`, ASCII only). Bytes outside ASCII compare
@@ -358,7 +361,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun starts_with(&self, needle: &StrView) -> Bool {
     #
     # @let needle:
@@ -370,7 +373,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ends_with(&self, needle: &StrView) -> Bool {
     #
     # @let needle:
@@ -382,10 +385,10 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun starts_with(&self, needle: Char) -> Bool {
-    # The `starts_with` method, for one character: whether this `StrView`
-    # begins with `needle`, without making a string of it to compare against.
+    # The `starts_with` method, for one character: whether this `StrView` begins
+    # with `needle`, without making a string of it to compare against.
     # @let needle: The character to look for at the start.
     # @ret: Whether the first character is `needle`.
 
@@ -398,7 +401,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ends_with(&self, needle: Char) -> Bool {
     # The `ends_with` method, for one character: whether this `StrView` ends
     # with `needle`, as `starts_with` does at the other end.
@@ -421,7 +424,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor split_once(&self, sep: &StrView) -> Gen[&StrView] {
     #
     # @let sep:
@@ -440,7 +443,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor split_n(&self, sep: &StrView, n: USize) -> Gen[&StrView] {
     #
     # @let sep:
@@ -477,7 +480,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor split(&self, sep: &StrView) -> Iterator[&StrView] {
     #
     # @let sep:
@@ -510,7 +513,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor lines(&self) -> Iterator[&StrView] {
     #
     # @ret:
@@ -523,7 +526,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor trim(&self) -> GenOnce[&StrView] {
     #
     # @ret:
@@ -534,7 +537,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor trim_start(&self) -> GenOnce[&StrView] {
     # The `trim_start` method returns a view of this `StrView` with all leading
     # whitespace removed. This is a non-mutating method, and it does not modify
@@ -546,7 +549,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor trim_end(&self) -> GenOnce[&StrView] {
     # The `trim_end` method returns a view of this `StrView` with all trailing
     # whitespace removed. This is a non-mutating method, and it does not modify
@@ -558,7 +561,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor trim_prefix(&self, prefix: &StrView) -> GenOnce[&StrView] {
     # If this `StrView` starts with the given `prefix`, return a view of this
     # string with the prefix removed. Otherwise, return this string unchanged.
@@ -572,7 +575,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor trim_suffix(&self, suffix: &StrView) -> GenOnce[&StrView] {
     # If this `StrView` ends with the given `suffix`, return a view of this
     # string with the suffix removed. Otherwise, return this string unchanged.
@@ -586,7 +589,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor trim_circumfix(&self, prefix: &StrView, suffix: &StrView) -> GenOnce[&StrView] {
     # If this `StrView` starts with the given `prefix` and ends with the given
     # `suffix`, return a view of this string with both the prefix and suffix
@@ -605,7 +608,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_c_str(&self) -> Str {
     # A nul-terminated copy of this view, for handing to a c api. A view is a
     # `{ptr, length}` slice into bytes that carry no terminator of their own, so
@@ -623,7 +626,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_uppercase(&self) -> Str {
     # The `to_uppercase` method converts this `StrView` to uppercase and returns
     # the result as a new `Str`. This is a non-mutating method, and it does not
@@ -638,7 +641,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_lowercase(&self) -> Str {
     # The `to_lowercase` method converts this `StrView` to lowercase and returns
     # the result as a new `Str`. This is a non-mutating method, and it does not
@@ -653,7 +656,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun make_uppercase(&mut self) -> Void {
     # The `make_uppercase` method converts this `StrView` to uppercase in-place.
     # This is a mutator method, and it modifies the string directly.
@@ -664,7 +667,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun make_lowercase(&mut self) -> Void {
     # The `make_lowercase` method converts this `StrView` to lowercase in-place.
     # This is a mutator method, and it modifies the string directly.
@@ -675,7 +678,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun replace(&self, from: &StrView, upto: &StrView) -> Str {
     # Replace all occurrences of `from` with `into` in this `StrView` and return
     # the result as a new `Str`. The `from` and `into` strings are valid UTF-8,
@@ -712,7 +715,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_reverse(&self) -> Str {
     # The `to_reverse` method returns the characters of this `StrView` in
     # reverse order, as a new `Str`. Multi-byte characters keep their own byte
@@ -726,7 +729,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun make_reverse(&mut self) -> Void {
     # The `make_reverse` method reverses the order of the characters of this
     # `StrView` in-place. Reversing every byte leaves each multi-byte character
@@ -746,7 +749,7 @@ sup StrView {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor view_ref(&self) -> GenOnce[&View[U8]] {
     # The `view_ref` method returns a view of the bytes of this `StrView`. This
     # is a non-mutating method, and it does not modify the original string. The
@@ -759,7 +762,7 @@ sup StrView {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor view_mut(&mut self) -> GenOnce[&mut View[U8]] {
     # The `view_mut` method returns a mutable view of the bytes of this
     # `StrView`. The returned view is valid for the lifetime of this `StrView`,
@@ -782,7 +785,7 @@ sup StrView ext Copy {
 }
 
 sup StrView ext Eq {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun eq(&self, that: &Self) -> Bool {
     #
     # @let that:
@@ -793,7 +796,7 @@ sup StrView ext Eq {
     ret std::mem::ops::mem_cmp(&self.pointer, &that.ptr(), self.length) == 0
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ne(&self, that: &Self) -> Bool {
     #
     # @let that:
@@ -806,7 +809,7 @@ sup StrView ext Eq {
 }
 
 sup StrView ext SliceMut[StrView, USize] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun slice_mut_max_len(&self) -> USize {
     # The `slice_mut_max_len` method returns the maximum length of the mutable
     # slice that can be created from the view. This is equal to the length of
@@ -818,12 +821,12 @@ sup StrView ext SliceMut[StrView, USize] {
   }
 
   !intrinsic(name="std.string_view.StrView.slice_mut")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor slice_mut(&mut self, from: USize, upto: USize) -> GenOnce[&mut StrView] { }
 }
 
 sup StrView ext SliceRef[StrView, USize] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun slice_ref_max_len(&self) -> USize {
     # The `slice_ref_max_len` method returns the maximum length of the immutable
     # slice that can be created from the view. This is equal to the length of
@@ -834,7 +837,7 @@ sup StrView ext SliceRef[StrView, USize] {
   }
 
   !intrinsic(name="std.string_view.StrView.slice_ref")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor slice_ref(&self, from: USize, upto: USize) -> GenOnce[&StrView] { }
 }
 
@@ -844,7 +847,7 @@ sup U8 {
   # the `StrView` and `Str` types, but can be used anywhere.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_digit(&self, radix: U32) -> Opt[U32] {
     # The value of this byte as a digit in a radix: `0-9` are 0 to 9, and `a-z`
     # or `A-Z` are 10 to 35, as Rust's `char::to_digit`.
@@ -864,7 +867,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii(&self) -> Bool {
     # The `is_ascii` method checks if this byte is an ASCII character, meaning
     # it is in the range 0 to 127 inclusive. This is a common check for many
@@ -878,7 +881,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii_alphabetic(&self) -> Bool {
     # Check if this byte is an ASCII alphabetic character (between 'A' and 'Z'
     # or between 'a' and 'z').
@@ -889,7 +892,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii_digit(&self) -> Bool {
     # Check if this byte is an ASCII digit (between '0' and '9').
     # @ret: `true` if this byte is an ASCII digit, `false` otherwise.
@@ -898,7 +901,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii_alphanumeric(&self) -> Bool {
     # Check if this byte is an ASCII alphanumeric character (between 'A' and
     # 'Z', between 'a' and 'z', or between '0' and '9').
@@ -909,7 +912,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii_hex_digit(&self) -> Bool {
     # Check if this byte is an ASCII hexadecimal digit (between '0' and '9',
     # between 'A' and 'F', or between 'a' and 'f').
@@ -920,7 +923,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii_punctuation(&self) -> Bool {
     # Check if this byte is an ASCII punctuation character (between '!' and '/',
     # between ':' and '@', between '[' and '`', or between '{' and '~').
@@ -931,7 +934,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii_graphic(&self) -> Bool {
     # Check if this byte is an ASCII graphic character (between '!' and '~').
     # @ret: `true` if this byte is an ASCII graphic character, `false`
@@ -941,7 +944,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii_whitespace(&self) -> Bool {
     # Check if this byte is an ASCII whitespace character (space, horizontal
     # tab, vertical tab, form feed, carriage return, or line feed).
@@ -952,7 +955,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii_control(&self) -> Bool {
     # Check if this byte is an ASCII control character (between 0 and 31, or
     # 127).
@@ -963,7 +966,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii_lowercase(&self) -> Bool {
     # Check if this byte is an ASCII lowercase letter (between 'a' and 'z').
     # @ret: `true` if this byte is an ASCII lowercase letter, `false` otherwise.
@@ -972,7 +975,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_ascii_uppercase(&self) -> Bool {
     # Check if this byte is an ASCII uppercase letter (between 'A' and 'Z').
     # @ret: `true` if this byte is an ASCII uppercase letter, `false` otherwise.
@@ -981,7 +984,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_utf8_char_boundary(&self) -> Bool {
     # Check if this byte is a valid UTF-8 character boundary. In UTF-8, a
     # character boundary occurs at the start of a character, which is indicated
@@ -995,7 +998,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_ascii_lowercase(&self) -> U8 {
     # Branchless ASCII lowercase conversion. For ASCII bytes, we can convert to
     # lowercase by setting the 6th bit (0x20). For non-ASCII bytes, we return
@@ -1007,7 +1010,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_ascii_uppercase(&self) -> U8 {
     # Branchless ASCII uppercase conversion. For ASCII bytes, we can convert to
     # uppercase by clearing the 6th bit (0x20). For non-ASCII bytes, we return
@@ -1019,7 +1022,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun make_ascii_lowercase(&mut self) -> Void {
     # In-place version of `to_ascii_lowercase`. This modifies the byte directly,
     # rather than returning a new byte. This is an in-place mutator.
@@ -1028,7 +1031,7 @@ sup U8 {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun make_ascii_uppercase(&mut self) -> Void {
     # In-place version of `to_ascii_uppercase`. This modifies the byte directly,
     # rather than returning a new byte. This is an in-place mutator.
@@ -1052,5 +1055,16 @@ fun reverse_range(bytes: &mut View[U8], from: USize, upto: USize) -> Void {
     bytes[mut r]@ = held
     l += 1_uz
     r -= 1_uz
+  }
+}
+
+sup StrView ext Hash {
+  !always_inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the text through `write_str`, which ends it unambiguously. `Str`
+    # hashes the same way, so a `Str` key is found by a `&StrView`.
+
+    state.write_str(self)
   }
 }

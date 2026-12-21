@@ -11,6 +11,11 @@ use std::num::sized_floating_point::SizedFloatingPoint
 use std::num::sized_integer_signed::SizedIntegerSigned
 use std::num::sized_integer_unsigned::SizedIntegerUnsigned
 
+!package cmp locality_none: U32 = 0_u32
+!package cmp locality_low: U32 = 1_u32
+!package cmp locality_moderate: U32 = 2_u32
+!package cmp locality_high: U32 = 3_u32
+
 !public
 !always_inline
 !intrinsic(name="std.intrinsics.sadd")
@@ -200,7 +205,6 @@ cmp fun oeq[T: Num](this: &T, that: &T) -> Bool { }  # ordered equal (floats)
 !always_inline
 !intrinsic(name="std.intrinsics.ne")
 cmp fun ne[T: Integral](this: &T, that: &T) -> Bool { }
-
 
 !public
 !always_inline
@@ -538,7 +542,6 @@ fun float_fma_ieee[T: FloatingPoint](a: T, b: T, c: T) -> T { }
 !always_inline
 !intrinsic(name="std.intrinsics.float_powf_ieee")
 fun float_powf_ieee[T: FloatingPoint](base: T, exponent: T) -> T { }
-
 
 !public
 !always_inline
@@ -893,6 +896,7 @@ fun fptrunc[cmp this_w: U32, cmp that_w: U32 and that_w > this_w](
   value: SizedFloatingPoint[that_w]) -> SizedFloatingPoint[this_w] { }
 
 # "fptrunc" with no check: a value past the narrower type's range is IEEE's infinity, as "float_*_ieee" give.
+
 !public
 !always_inline
 !intrinsic(name="std.intrinsics.fptrunc_ieee")

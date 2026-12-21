@@ -7,7 +7,7 @@ use std::ops::fwd::FwdMut
 use std::ops::fwd::FwdRef
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls NullptrErr {
   # The `NullptrErr` type is a zero sized type that is used to indicate that a
   # null pointer was encountered when trying to create a `NonNull` pointer from
@@ -17,7 +17,7 @@ cls NullptrErr {
 sup NullptrErr ext Copy { }
 
 !package
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Ptr[T] {
   # The `Ptr` type is a raw pointer that may be null: what the sppc allocation
   # functions return. It is never used outside of the standard library, and
@@ -31,7 +31,7 @@ cls Ptr[T] {
 sup [T] Ptr[T] {
   !package !always_inline
   !intrinsic(name="std.mem.pointer.Ptr.null")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun null() -> Ptr[T] {
     # The null pointer: the only pointer made from nothing, as a test of the
     # null checks needs one.
@@ -40,7 +40,7 @@ sup [T] Ptr[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.Ptr.is_null")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_null(&self) -> Bool {
     # Whether the pointer is null.
     # @ret: `true` if the pointer is null, `false` otherwise.
@@ -48,7 +48,7 @@ sup [T] Ptr[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.Ptr.addr")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun addr(&self) -> USize {
     # The pointer's address, as an integer. Read only: there is no way back from
     # an address to a pointer.
@@ -57,7 +57,7 @@ sup [T] Ptr[T] {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls NonNull[T] {
   # Whilst the `Ptr` class is a raw pointer wrapper, only exposed by the sppc
   # allocation functions, the `NonNull` wrapper is used to guarantee the
@@ -78,7 +78,7 @@ sup [T] NonNull[T] {
   type Element = T
 
   !package !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_ptr(ptr: Ptr[T]) -> Res[NonNull[T], NullptrErr] {
     # Create a `NonNull` pointer from a raw pointer. This is safe because the
     # `NonNull` type guarantees that the pointer is never null.
@@ -99,12 +99,12 @@ sup [T] NonNull[T] {
 
   !private !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.from_ptr_inner")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_ptr_inner(ptr: Ptr[T]) -> NonNull[T] { }
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.dangling")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun dangling() -> NonNull[T] {
     # Create a dangling `NonNull` that is non-null and correctly aligned for `T`
     # but points at no allocation. The address is `T`'s alignment - always a
@@ -117,7 +117,7 @@ sup [T] NonNull[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.from_mut")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_mut(place: &mut T) -> NonNull[T] {
     # Create a `NonNull` to what `place` borrows: the same address, with the
     # borrow's tracking dropped. The usual target is a field of a heap block,
@@ -130,7 +130,7 @@ sup [T] NonNull[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.raw")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun raw(&self) -> Ptr[T] {
     # Get the raw pointer from the `NonNull` pointer. This is a compiler
     # intrinsic, as it can be implemented using a single instruction in LLVM.
@@ -142,7 +142,7 @@ sup [T] NonNull[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.erase_type")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun erase_type(self) -> NonNull[U8] {
     # Erase the static type of this pointer, viewing the referent as raw bytes.
     # The underlying address and the bytes it points at are unchanged; only the
@@ -160,7 +160,7 @@ sup [T] NonNull[T] {
   }
 
   !public !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun as_c_ref(self) -> std::cffi::CRefBytePtr {
     # View this pointer as a read-only byte pointer, to pass to an ffi parameter
     # of type `const char*` or `const void*`. This only takes away access: the
@@ -171,7 +171,7 @@ sup [T] NonNull[T] {
   }
 
   !public !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun as_c_mut(self) -> std::cffi::CMutBytePtr {
     # View this pointer as a writable byte pointer, to pass to an ffi parameter
     # of type `char*` or `void*` - typically a block an `Alloc` implementation's
@@ -182,7 +182,7 @@ sup [T] NonNull[T] {
   }
 
   !package !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_aligned(&self, align: USize) -> Bool {
     # The `is_aligned` method checks if the pointer is aligned to a given
     # alignment. This is a compiler intrinsic, as it can be implemented using a
@@ -198,7 +198,7 @@ sup [T] NonNull[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.write")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun write(&mut self, value: T) -> Void {
     # The `write` method writes a value to the memory location pointed to by the
     # `NonNull` pointer. This is a compiler intrinsic, as it can be implemented
@@ -211,7 +211,7 @@ sup [T] NonNull[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.read")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun read(self) -> T {
     # The `read` method performs a bitwise move-out of the value at the memory
     # location pointed to by the `NonNull` pointer. Because this is a "self"
@@ -223,7 +223,7 @@ sup [T] NonNull[T] {
   }
 
   !package !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pointee_layout(&self) -> std::allocator::Layout {
     # The size and alignment of the value this pointer points at. Code that
     # frees a block through a pointer to its value asks the pointer, not `T`, so
@@ -238,7 +238,7 @@ sup [T] NonNull[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.pointee_size")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pointee_size(&self) -> USize {
     # The size of the value this pointer points at: `size_of[T]` for a type
     # known here, and for a `dyn` one the size its vtable records, so a block
@@ -249,7 +249,7 @@ sup [T] NonNull[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.pointee_align")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pointee_align(&self) -> USize {
     # The alignment of the value this pointer points at, as `pointee_size` gives
     # its size.
@@ -258,7 +258,7 @@ sup [T] NonNull[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.drop_pointee")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop_pointee(self) -> Void {
     # Destroy the value this pointer points at, leaving its storage allocated.
     # Like `pointee_layout`, this asks the pointer rather than `T`, for the same
@@ -268,7 +268,7 @@ sup [T] NonNull[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.add")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun add(self, n: USize) -> NonNull[T] {
     # The address `n` whole `T`s after this one: `n * size_of[T]` bytes on, for
     # walking a buffer of `T`s by element, such as a strided matrix view. A
@@ -284,7 +284,7 @@ sup [T] NonNull[T] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.sub")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun sub(self, n: USize) -> NonNull[T] {
     # The address `n` whole `T`s before this one; see `add`, whose precondition
     # it shares.
@@ -305,7 +305,7 @@ sup NonNull[U8] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.cast")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun cast[U](self) -> NonNull[U] {
     # Retype a byte pointer as a pointer to `U`. The underlying address is
     # unchanged; only the static type changes. This is the sole way to turn a
@@ -330,7 +330,7 @@ sup NonNull[U8] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.add_bytes")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun add_bytes(self, n: USize) -> NonNull[U8] {
     # The address `n` bytes after this one. With `sub_bytes`, the only pointer
     # arithmetic in the STL: both are for moving between the parts of one block,
@@ -344,7 +344,7 @@ sup NonNull[U8] {
 
   !package !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.sub_bytes")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun sub_bytes(self, n: USize) -> NonNull[U8] {
     # The address `n` bytes before this one; see `add_bytes`, whose precondition
     # it shares.
@@ -374,7 +374,7 @@ sup [T] NonNull[T] ext FwdMut[T] {
 
   !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.fwd_mut")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor fwd_mut(&mut self) -> GenOnce[&mut T] {
     # Allow the `NonNull` pointer type to coalesce to the inner type, allowing
     # for simple field access and method calls on the inner type without
@@ -389,7 +389,7 @@ sup [T] NonNull[T] ext FwdRef[T] {
 
   !always_inline
   !intrinsic(name="std.mem.pointer.NonNull.fwd_ref")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor fwd_ref(&self) -> GenOnce[&T] {
     # Allow the `NonNull` pointer type to coalesce to the inner type, allowing
     # for simple field access and method calls on the inner type without

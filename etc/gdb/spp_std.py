@@ -20,6 +20,10 @@ _STR = re.compile(r"^std::string::Str\[")
 _STR_VIEW = re.compile(r"^std::string_view::StrView$")
 _VEC = re.compile(r"^std::vector::Vec\[")
 _VIEW = re.compile(r"^std::view::View\[")
+_HASH_MAP = re.compile(r"^std::collections::hash_map::HashMap\[")
+_HASH_SET = re.compile(r"^std::collections::hash_set::HashSet\[")
+_GROUP_WIDTH = 15
+_GROUP_BYTES = 16
 _CHAR = re.compile(r"^std::char::Char$")
 _BIGUINT = re.compile(r"^std::bignum::biguint::BigUInt$")
 _BIGINT = re.compile(r"^std::bignum::bigint::BigInt$")
@@ -78,6 +82,52 @@ class SequencePrinter:
 
     def display_hint(self) -> str:
         return "array"
+
+
+class HashTablePrinter:
+    """
+    For a hash map or set, provide the length and capacity (the entries it holds before it next grows) to the format,
+    and add the entries underneath: each key with its value for a map, each key for a set (a "HashMap[K, Void]"
+    inside). Full slots are found as the std finds them: the table is groups of 15 slots, each with 16 bytes of
+    metadata, the first 15 a tag per slot, 0 when the slot is free. Read in the table's order, which has no meaning.
+    """
+
+    def __init__(self, label: str, table: gdb.Value) -> None:
+        self.label = label
+        self.length = int(table["length"])
+        self.capacity = self.length + int(table["max_load"])
+        slots = table["slots"]
+        self.pointer = slots["pointer"]
+        self.groups = 0 if int(slots["capacity"]) == 0 else int(table["group_mask"]) + 1
+        self.tags = int(table["tags"])
+
+    def _full(self) -> Iterator[gdb.Value]:
+        """
+        Each full slot's entry, a "Pair", reading one group's metadata at a time and stopping after the last entry.
+        """
+
+        remaining = self.length
+        for group in range(self.groups):
+            if remaining == 0: return
+            tags = _bytes(self.tags + group * _GROUP_BYTES, _GROUP_WIDTH)
+            for slot, tag in enumerate(tags):
+                if tag == 0: continue
+                remaining -= 1
+                yield (self.pointer + group * _GROUP_WIDTH + slot).dereference()
+
+    def to_string(self) -> str:
+        return f"{self.label}(len={self.length}, cap={self.capacity})"
+
+    def children(self) -> Iterator[tuple[str, gdb.Value]]:
+        for i, entry in enumerate(self._full()):
+            if self.label == "HashSet":
+                yield f"[{i}]", entry["key"]
+            else:
+                yield f"[k{i}]", entry["key"]
+                yield f"[v{i}]", entry["val"]
+
+    def display_hint(self) -> str:
+        return "array" if self.label == "HashSet" else "map"
 
 
 class VariantPrinter:
@@ -349,6 +399,10 @@ def _std_printer(value: gdb.Value) -> Printer | None:
     if _VEC.match(name):
         return SequencePrinter("Vec", value["buffer"]["pointer"], value["length"], value["buffer"]["capacity"])
     if _VIEW.match(name): return SequencePrinter("View", value["pointer"], value["length"])
+
+    # Hash maps and sets list their entries; a set is a map of each key to "Void".
+    if _HASH_MAP.match(name): return HashTablePrinter("HashMap", value)
+    if _HASH_SET.match(name): return HashTablePrinter("HashSet", value["map"])
 
     # Owners, shared owners and locks show the value they hold.
     if _OWNER.match(name): return _owned(value, name)

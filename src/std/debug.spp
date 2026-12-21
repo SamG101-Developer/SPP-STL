@@ -2,12 +2,12 @@ use std::annotations::intrinsic
 use std::annotations::versioned
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls AssertErr { }
 
 !public
 !cfg(mode="dev")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun breakpoint() -> Void {
   # In debug mode, this function triggers a breakpoint in the debugger. It
   # reuses the `breakpoint_internal` function, which is an intrinsic that hooks
@@ -19,7 +19,7 @@ fun breakpoint() -> Void {
 
 !public
 !cfg(mode="rel")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun breakpoint() -> Void {
   # In release mode, this function does nothing. It is a no-op, as breakpoints
   # are typically not used in release builds. This allows the same code to be
@@ -28,7 +28,7 @@ fun breakpoint() -> Void {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun breakpoint_always() -> Void {
   # This function always triggers a breakpoint in the debugger, regardless of
   # whether the build is in debug or release mode. This isn't used often, but
@@ -42,7 +42,7 @@ fun breakpoint_always() -> Void {
 
 !private
 !intrinsic(name="std.debug.breakpoint_internal")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun breakpoint_internal() -> Void {
   # Triggers a breakpoint in the debugger. This is typically used for debugging
   # purposes, and can be used to pause execution at a specific point in the
@@ -56,7 +56,7 @@ fun breakpoint_internal() -> Void {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun assert(condition: Bool, msg: &StrView = "") -> Void {
   #
   # @let condition:
@@ -67,7 +67,7 @@ fun assert(condition: Bool, msg: &StrView = "") -> Void {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun expect[T, F: FunMov[(&T,), Bool]](what: T, test: F) -> Res[T, AssertErr] {
   ret case test(&what) of {
     == true { Pass(val=what) }

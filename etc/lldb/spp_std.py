@@ -14,6 +14,8 @@ import lldb
 
 _CATEGORY = "spp"
 _MAX_LIMBS = 256
+_GROUP_WIDTH = 15
+_GROUP_BYTES = 16
 
 
 class SequenceProvider:
@@ -60,6 +62,62 @@ class SequenceProvider:
 
     def has_children(self) -> bool:
         return True
+
+
+class HashTableProvider:
+    """
+    Instead of just the raw fields, add a hash map's entries under it, each a "Pair" of its key and value, or a hash
+    set's keys (a set is a "HashMap[K, Void]" inside). Full slots are found as the std finds them: the table is groups
+    of 15 slots, each with 16 bytes of metadata, the first 15 a tag per slot, 0 when the slot is free. Listed in the
+    table's order, which has no meaning.
+    """
+
+    def __init__(self, valobj: lldb.SBValue, internal_dict: dict[str, Any]) -> None:
+        self.valobj = valobj
+        self.update()
+
+    def update(self) -> bool:
+        table, self.is_set = _hash_table(self.valobj)
+        self.length = table.GetChildMemberWithName("length").GetValueAsUnsigned()
+        slots = table.GetChildMemberWithName("slots")
+        self.pointer = slots.GetChildMemberWithName("pointer")
+        self.entry = self.pointer.GetType().GetPointeeType()
+        self.size = self.entry.GetByteSize()
+        groups = 0
+        if slots.GetChildMemberWithName("capacity").GetValueAsUnsigned() != 0:
+            groups = table.GetChildMemberWithName("group_mask").GetValueAsUnsigned() + 1
+
+        # The index of each full slot, read one group's metadata at a time, stopping after the last entry.
+        self.full: list[int] = []
+        tags = table.GetChildMemberWithName("tags").GetValueAsUnsigned()
+        process = self.valobj.GetProcess()
+        for group in range(groups):
+            if len(self.full) == self.length: break
+            error = lldb.SBError()
+            data = process.ReadMemory(tags + group * _GROUP_BYTES, _GROUP_WIDTH, error)
+            if not error.Success(): break
+            self.full.extend(group * _GROUP_WIDTH + slot for slot, tag in enumerate(data) if tag != 0)
+        return False
+
+    def num_children(self) -> int:
+        return len(self.full)
+
+    def get_child_index(self, name: str) -> int:
+        try:
+            return int(name.lstrip("[").rstrip("]"))
+        except ValueError:
+            return -1
+
+    def get_child_at_index(self, index: int) -> lldb.SBValue | None:
+        if index < 0 or index >= len(self.full): return None
+        address = self.pointer.GetValueAsUnsigned() + self.full[index] * self.size
+        entry = self.valobj.CreateValueFromAddress(f"[{index}]", address, self.entry)
+        if not self.is_set: return entry
+        key = entry.GetChildMemberWithName("key")
+        return self.valobj.CreateValueFromAddress(f"[{index}]", key.GetLoadAddress(), key.GetType())
+
+    def has_children(self) -> bool:
+        return len(self.full) > 0
 
 
 class OwnerProvider:
@@ -180,6 +238,28 @@ def view_summary(valobj: lldb.SBValue, internal_dict: dict[str, Any]) -> str:
     value = _pointee(valobj)
     length = value.GetChildMemberWithName("length").GetValueAsUnsigned()
     return f"View(len={length})"
+
+
+def _hash_table(valobj: lldb.SBValue) -> tuple[lldb.SBValue, bool]:
+    """
+    The "HashMap" holding a map's or set's table, and whether it belongs to a set, which holds one in its "map" field.
+    """
+
+    value = _pointee(valobj)
+    inner = value.GetChildMemberWithName("map")
+    return (inner, True) if inner.IsValid() else (value, False)
+
+
+def hash_table_summary(valobj: lldb.SBValue, internal_dict: dict[str, Any]) -> str:
+    """
+    For a hash map or set, provide the length and capacity (the entries it holds before it next grows) to the format,
+    and not the entries. These are attached via the HashTableProvider.
+    """
+
+    table, is_set = _hash_table(valobj)
+    length = table.GetChildMemberWithName("length").GetValueAsUnsigned()
+    capacity = length + table.GetChildMemberWithName("max_load").GetValueAsUnsigned()
+    return f"{'HashSet' if is_set else 'HashMap'}(len={length}, cap={capacity})"
 
 
 def char_summary(valobj: lldb.SBValue, internal_dict: dict[str, Any]) -> str:
@@ -422,7 +502,7 @@ def variant_summary(valobj: lldb.SBValue, internal_dict: dict[str, Any]) -> str:
 def __lldb_init_module(debugger: lldb.SBDebugger, internal_dict: dict[str, Any]) -> None:
     """
     Entry point for the LLDB debugger to use. Register the "spp" category, and add summaries for the string, vector,
-    view and char types, the owners and locks, the big numbers, times and paths, and variants, which need special
+    view, hash map and set, and char types, the owners and locks, the big numbers, times and paths, and variants, which need special
     handling, and make U8/S8 include the actual number too.
     """
 
@@ -437,6 +517,9 @@ def __lldb_init_module(debugger: lldb.SBDebugger, internal_dict: dict[str, Any])
     run(f'type synthetic add -w {_CATEGORY} -l {module}.SequenceProvider -x "^std::vector::Vec\\["')
     run(f'type summary add -w {_CATEGORY} -F {module}.view_summary -x "^std::view::View\\["')
     run(f'type synthetic add -w {_CATEGORY} -l {module}.SequenceProvider -x "^std::view::View\\["')
+    tables = "hash_map::HashMap|hash_set::HashSet"
+    run(f'type summary add -w {_CATEGORY} -F {module}.hash_table_summary -x "^std::collections::({tables})\\["')
+    run(f'type synthetic add -w {_CATEGORY} -l {module}.HashTableProvider -x "^std::collections::({tables})\\["')
     run(f'type summary add -w {_CATEGORY} -F {module}.char_summary -x "^std::char::Char$"')
     run(f'type summary add -w {_CATEGORY} -F {module}.owner_summary -x "^std::({owners})\\["')
     run(f'type synthetic add -w {_CATEGORY} -l {module}.OwnerProvider -x "^std::({owners})\\["')

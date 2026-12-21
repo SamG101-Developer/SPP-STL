@@ -1,11 +1,14 @@
 use std::annotations::intrinsic
 use std::annotations::smart_pointer
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::allocator::Alloc
 use std::allocator::AllocErr
 use std::allocator::GlobalAlloc
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::mem::pointer::NonNull
 use std::ops::drop::Drop
@@ -13,7 +16,7 @@ use std::ops::fwd::FwdMut
 use std::ops::fwd::FwdRef
 
 !public !smart_pointer
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Single[T, A: Alloc=GlobalAlloc] {
   # The `Single` type is a uniquely owned pointer on the heap, the same as `Box`
   # in Rust, or `unique_ptr` in C++. It provides a way to allocate a single
@@ -38,7 +41,7 @@ sup [T] Single[T, GlobalAlloc] {
   # `Single[T, A]` sup, with `GlobalAlloc` as the allocator.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new(val: T) -> Self {
     # The `new` function creates a new `Single` instance by allocating memory
     # for the value `val` on the heap using the `GlobalAlloc` allocator. It
@@ -52,7 +55,7 @@ sup [T] Single[T, GlobalAlloc] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_new(val: T) -> Res[Self, AllocErr] {
     # The `try_new` function is the fallible version of the `new` function. It
     # attempts to create a new `Single` instance by allocating memory for the
@@ -87,7 +90,7 @@ sup [T, A: Alloc] Single[T, A] {
   !public type Allocator = A
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_in(val: T, alloc: A) -> Self {
     # The `new_in` function creates a new `Single` instance by allocating memory
     # for the value `val` on the heap using the specified allocator `alloc`. It
@@ -106,7 +109,7 @@ sup [T, A: Alloc] Single[T, A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_new_in(val: T, alloc: A) -> Res[Self, AllocErr] {
     # The `try_new_in` function is the fallible version of the `new_in`
     # function. It attempts to create a new `Single` instance by allocating
@@ -135,7 +138,7 @@ sup [T, A: Alloc] Single[T, A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor get_mut(&mut self) -> GenOnce[&mut T] {
     # The `get_mut` coroutine returns a generator that yields a mutable
     # reference to the value owned by the `Single` instance. This allows for
@@ -150,7 +153,7 @@ sup [T, A: Alloc] Single[T, A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor get_ref(&self) -> GenOnce[&T] {
     # The `get_ref` coroutine returns a generator that yields a reference to the
     # value owned by the `Single` instance. This allows for safe access to the
@@ -188,7 +191,7 @@ sup [Base, A: Alloc] Single[dyn Base, A] {
   # @type A: The allocator the value was allocated with.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun downcast[Derived: Base](self) -> Res[Single[Derived, A], Single[dyn Base, A]] {
     # Take the value back as the `Derived` it may really be: the same
     # allocation, typed as one, when it is exactly a `Derived` (not a subtype of
@@ -217,7 +220,7 @@ sup [T, A: Alloc] Single[T, A] ext FwdRef[T] {
 }
 
 sup [T, A: Alloc] Single[T, A] ext Drop {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # Destroy the value in its heap cell, then free the cell. Both ask the
     # pointer rather than `T` (`drop_pointee`, `pointee_layout`), so a `Single`
@@ -233,11 +236,22 @@ sup [T, A: Alloc] Single[T, A] ext Drop {
 }
 
 sup [T: Format, A: Alloc] Single[T, A] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a `Single` as the value it owns: the box is not shown, and the
     # whole spec applies to the value.
 
     ret self.get_ref().fmt(formatter)
+  }
+}
+
+sup [T: Hash, A: Alloc] Single[T, A] ext Hash {
+  !always_inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the value it owns, as if it were not boxed: a `Single[T]` hashes as
+    # its `T` does.
+
+    self.get_ref().hash(state)
   }
 }

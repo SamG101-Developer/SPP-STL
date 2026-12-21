@@ -8,7 +8,7 @@ use std::time::duration::Duration
 use std::time::time_point::TimePoint
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls WouldBlock {
   # The `WouldBlock` type is a zero sized type that is used to indicate that a
   # non-blocking operation would block if it were to be performed. It is the
@@ -17,7 +17,7 @@ cls WouldBlock {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Mutex[T] {
   # Guards a `T` behind a pthread mutex. The value is only reachable inside a
   # closure passed to one of the `with_lock` methods, which holds the lock for
@@ -37,7 +37,7 @@ cls Mutex[T] {
 
 sup [T] Mutex[T] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new(val: T) -> Res[Mutex[T], ThreadErr] {
     # Create a mutex guarding `val`. If the pthread mutex cannot be created,
     # `val` is dropped and the error returned.
@@ -53,7 +53,7 @@ sup [T] Mutex[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun with_lock[R, F: FunMov[(&mut T,), R]](&self, f: F) -> Res[R, ThreadErr] {
     # Block until the mutex is held, run `f` on the guarded value, then release
     # the mutex.
@@ -71,7 +71,7 @@ sup [T] Mutex[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun timed_with_lock[R, F: FunMov[(&mut T,), R]](
     &self, timeout: Duration, f: F, clock: U32 = 1_u32) -> Res[R, TimedOut or ThreadErr] {
     # As `with_lock`, but giving up once `timeout` has passed without the lock.
@@ -95,7 +95,7 @@ sup [T] Mutex[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_with_lock[R, F: FunMov[(&mut T,), R]](&self, f: F) -> Res[R, WouldBlock or ThreadErr] {
     # As `with_lock`, but only if the mutex is free. A held mutex reports
     # `WouldBlock`.
@@ -113,7 +113,7 @@ sup [T] Mutex[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun with_lock_when[R, P: FunMut[(&mut T,), Bool], F: FunMov[(&mut T,), R]](
     &self, cond: &CondVar, mut pred: P, f: F) -> Res[R, ThreadErr] {
     # Take the mutex, wait on `cond` until `pred` holds for the guarded value,
@@ -148,7 +148,7 @@ sup [T] Mutex[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun with_lock_when_timeout[R, P: FunMut[(&mut T,), Bool], F: FunMov[(&mut T,), R]](
     &self, cond: &CondVar, timeout: Duration, mut pred: P, f: F, clock: U32 = 1_u32)
     -> Res[R, TimedOut or ThreadErr] {
@@ -195,7 +195,7 @@ sup [T] Mutex[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun take(self) -> T {
     # Take the value out, consuming the mutex. Owning `self` means nothing else
     # can be using it, so no lock is needed.
@@ -208,7 +208,7 @@ sup [T] Mutex[T] {
   }
 
   !private
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun run_and_release[R, F: FunMov[(&mut T,), R]](&self, f: F) -> R {
     # With the mutex held by the caller: run `f` on the value, then release.
     # @ret: What `f` returned.
@@ -220,7 +220,7 @@ sup [T] Mutex[T] {
   }
 
   !private
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun release(&self) -> Void {
     # Unlock a mutex this thread holds. Failing to means the lock state is not
     # what the code believes, so it aborts.
@@ -231,7 +231,7 @@ sup [T] Mutex[T] {
 }
 
 sup [T] Mutex[T] ext Drop {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # Destroy the mutex and drop the value it guards. Use `take` to keep the
     # value.

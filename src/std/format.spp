@@ -20,7 +20,7 @@ use std::io::Write
 # `try_format` and `write_format` return `StreamInvalidInputError`, and `format` aborts.
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Format {
   # The `Format` type is the interface for rendering a value as text in a format
   # string. A type implements `fmt`, writing itself into the `Formatter` it is
@@ -34,7 +34,7 @@ cls Format {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls FormatSpec {
   # The `FormatSpec` type is a parsed placeholder spec, `{:spec}`, as described
   # at the top of this module. A `{}` with no spec gets `FormatSpec::new()`.
@@ -62,7 +62,7 @@ cls FormatSpec {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Formatter {
   # The `Formatter` type walks a format string, writing its literal text and
   # handing each placeholder's spec to the argument that fills it. It formats
@@ -87,7 +87,7 @@ cls Formatter {
 sup Format {
   !public
   !abstract_method
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # The `fmt` method writes this value into the formatter, honouring the
     # formatter's current spec where it makes sense for the type.
@@ -102,7 +102,7 @@ sup FormatSpec ext Copy { }
 
 sup FormatSpec {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new() -> FormatSpec {
     # The `new` function creates the spec of a bare `{}`: no width, no
     # precision, no flags, and the default rendering.
@@ -115,7 +115,7 @@ sup FormatSpec {
 
 sup Formatter {
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new(fmt: &StrView) -> Formatter {
     # The `new` function creates a formatter at the start of a format string.
     # All the fields are defaulted to being empty.
@@ -126,7 +126,7 @@ sup Formatter {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun into_str(self) -> Str {
     # The `into_str` method takes the text formatted so far out of the
     # formatter.
@@ -136,7 +136,7 @@ sup Formatter {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun spec(&self) -> FormatSpec {
     # The `spec` method gets the spec of the placeholder currently being filled.
     # A spec is copyable, so the formatter doesn't get consumed.
@@ -146,7 +146,7 @@ sup Formatter {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun write_str(&mut self, text: &StrView) -> Void {
     # The `write_str` method writes text as it is, ignoring the spec. For
     # example, the optional type might write "Some(" into the formatter before
@@ -159,7 +159,7 @@ sup Formatter {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun write_char(&mut self, char: Char) -> Void {
     # The `write_char` method writes one character as it is, ignoring the spec.
     # Exposed for symmetry with the string appending, but it is likely that the
@@ -171,7 +171,7 @@ sup Formatter {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun write_format[..Args: Format](&mut self, fmt: &StrView, ..args: Args) -> Res[Void, StreamErr] {
     # The `write_format` method formats a nested format string into this
     # formatter. It is how a type with fields writes them, for example
@@ -196,7 +196,7 @@ sup Formatter {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pad(&mut self, text: &StrView) -> Void {
     # The `pad` method writes text under the current spec: cut to `precision`
     # characters if one is given, then padded with `fill` up to `width`,
@@ -220,7 +220,7 @@ sup Formatter {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pad_integral(&mut self, non_negative: Bool, digits: &StrView) -> Void {
     # The `pad_integral` method writes a number's digits under the current spec:
     # a sign (`-`, or `+` with the `+` flag), the radix prefix with the `#`
@@ -267,7 +267,7 @@ sup Formatter {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pad_aligned(&mut self, text: &StrView, default_align: U8) -> Void {
     # The `pad_aligned` method writes text padded with the spec's fill up to the
     # spec's width.
@@ -301,7 +301,7 @@ sup Formatter {
   }
 
   !private
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun write_fill(&mut self, fill: Char, count: USize) -> Void {
     # The `write_fill` method writes a fill character a number of times.
     # @let fill: The character to write.
@@ -317,7 +317,7 @@ sup Formatter {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun arg[T: Format](&mut self, value: &T) -> Res[Void, StreamErr] {
     # The `arg` method writes the literal text up to the next placeholder, then
     # formats one argument into it.
@@ -335,7 +335,7 @@ sup Formatter {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun finish(&mut self) -> Res[Void, StreamErr] {
     # The `finish` method writes the literal text after the last argument,
     # checking no placeholder is left unfilled.
@@ -350,7 +350,7 @@ sup Formatter {
   }
 
   !private
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun next_placeholder(&mut self) -> Res[Bool, StreamErr] {
     # The `next_placeholder` method writes literal text up to the next
     # placeholder and parses that placeholder's spec into `spec`, or writes the
@@ -405,7 +405,7 @@ sup Formatter {
   }
 
   !private
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun parse_spec(&mut self) -> Res[Bool, StreamErr] {
     # The `parse_spec` method parses the inside of a placeholder, from just
     # after its `{` up to and including its `}`, into `spec`.
@@ -500,7 +500,7 @@ sup Formatter {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun format[..Args: Format](fmt: &StrView, ..args: Args) -> Str {
   # The `format` function formats its arguments into a format string, as
   # described at the top of this module. A format string that does not match its
@@ -515,7 +515,7 @@ fun format[..Args: Format](fmt: &StrView, ..args: Args) -> Str {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun try_format[..Args: Format](fmt: &StrView, ..args: Args) -> Res[Str, StreamErr] {
   # The `try_format` function formats its arguments into a format string, as
   # described at the top of this module.
@@ -534,7 +534,7 @@ fun try_format[..Args: Format](fmt: &StrView, ..args: Args) -> Res[Str, StreamEr
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun write_format[W: Write, ..Args: Format](w: &mut W, fmt: &StrView, ..args: Args) -> Res[Void, StreamErr] {
   # The `write_format` function formats its arguments into a format string and
   # writes the result to a stream. The whole text is formatted first and written
@@ -552,7 +552,7 @@ fun write_format[W: Write, ..Args: Format](w: &mut W, fmt: &StrView, ..args: Arg
 }
 
 !private
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun format_args(f: &mut Formatter) -> Res[Void, StreamErr] {
   # The end of `format_args`' recursion: with every argument formatted, write
   # the rest of the string.
@@ -563,7 +563,7 @@ fun format_args(f: &mut Formatter) -> Res[Void, StreamErr] {
 }
 
 !private
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun format_args[H: Format, ..Ts: Format](f: &mut Formatter, head: H, ..tail: Ts) -> Res[Void, StreamErr] {
   # The `format_args` function formats the first argument into the next
   # placeholder, then the rest of them, by recursion over the pack. The overload
@@ -583,7 +583,7 @@ fun format_args[H: Format, ..Ts: Format](f: &mut Formatter, head: H, ..tail: Ts)
 }
 
 !package
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun format_elements[T: Format](formatter: &mut Formatter, items: &View[T]) -> Res[Void, StreamErr] {
   # The `format_elements` function writes a sequence as `[a, b, c]`, the shared
   # rendering for `Vec` and `Arr`. The placeholder's spec applies to each
@@ -604,7 +604,7 @@ fun format_elements[T: Format](formatter: &mut Formatter, items: &View[T]) -> Re
 }
 
 !package
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun format_tuple_elements(formatter: &mut Formatter, index: USize) -> Res[USize, StreamErr] {
   # The end of `format_tuple_elements`' recursion: every element is written.
   # @let formatter: The formatter.
@@ -615,7 +615,7 @@ fun format_tuple_elements(formatter: &mut Formatter, index: USize) -> Res[USize,
 }
 
 !package
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun format_tuple_elements[H: Format, ..Ts: Format](
   formatter: &mut Formatter, index: USize, head: &H, ..tail: &Ts) -> Res[USize, StreamErr] {
   # The `format_tuple_elements` function writes a tuple's elements separated by

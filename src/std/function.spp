@@ -4,7 +4,7 @@ use std::tuple::TupLike
 use std::ops::drop::Drop
 
 !package
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Fun {
   # The `Fun` type is a non-generic marker trait for all functions. This allows
   # another function to accept a function parameter, wihout having to
@@ -12,7 +12,7 @@ cls Fun {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls FunMov[Args: TupLike, Out] {
   # A `FunMov` is a function that contains by-val captures, and therefore can
   # only be called once. Calling the function consumes it, meaning it is no
@@ -25,7 +25,7 @@ cls FunMov[Args: TupLike, Out] {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls FunMut[Args: TupLike, Out] {
   # A `FunMut` is a function that contains mutable borrow captures, and
   # therefore can be called multiple times, but only through a mutable
@@ -37,7 +37,7 @@ cls FunMut[Args: TupLike, Out] {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls FunRef[Args: TupLike, Out] {
   # A `FunRef` is a function that contains only by-ref captures, and therefore
   # can be called multiple times, and through either mutable or immutable
@@ -51,7 +51,7 @@ sup [Args: TupLike, Out] FunMov[Args, Out] {
   # allows provides the base method for making a type functional / callable.
 
   !public !abstract_method
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun call_mov(self, args: Args) -> Out { }
 }
 
@@ -60,7 +60,7 @@ sup [Args: TupLike, Out] FunMut[Args, Out] {
   # allows provides the base method for making a type functional / callable.
 
   !public !abstract_method
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun call_mut(&mut self, args: Args) -> Out { }
 }
 
@@ -69,7 +69,7 @@ sup [Args: TupLike, Out] FunRef[Args, Out] {
   # allows provides the base method for making a type functional / callable.
 
   !public !abstract_method
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun call_ref(&self, args: Args) -> Out { }
 }
 
@@ -84,7 +84,7 @@ sup [Args: TupLike, Out] FunMut[Args, Out] ext FunMov[Args, Out] {
   # either `FunMut` to `FunMov`, so that a `FunMut` can be passed to a function
   # that also accepts a `FunMov`.
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun call_mov(mut self, args: Args) -> Out {
     # The `call_mov` method is implemented for `FunMut` to allow it to be used
     # in contexts where a `FunMov` is expected. This method consumes the
@@ -104,7 +104,7 @@ sup [Args: TupLike, Out] FunRef[Args, Out] ext FunMut[Args, Out] {
   # either `FunRef` to `FunMut`, so that a `FunRef` can be passed to a function
   # that also accepts a `FunMut`.
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun call_mut(&mut self, args: Args) -> Out {
     # The `call_mut` method is implemented for `FunRef` to allow it to be used
     # in contexts where a `FunMut` is expected. This method allows the `FunRef`
@@ -120,7 +120,7 @@ sup [Args: TupLike, Out] FunRef[Args, Out] ext FunMut[Args, Out] {
 
 sup [Args: TupLike, Out] FunMov[Args, Out] ext Drop {
   !intrinsic(name="std.function.FunMov.drop")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # Releases the closure's captured environment. A closure that captures
     # anything it can carry away holds that environment on the heap, because it

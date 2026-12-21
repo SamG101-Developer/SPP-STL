@@ -1,13 +1,16 @@
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::cast::TryFrom
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::ops::eq::Eq
 use std::ops::ord::Ord
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Char {
   # The `Char` type i a validated U32 equivalent to a Unicode scalar value. It
   # represents a single Unicode character and is used to store and manipulate
@@ -26,7 +29,7 @@ sup Char ext Copy { }
 sup Char {
   #
   !private
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp whitespace: [U32; 25_uz] = [
     0x0009_u32, 0x000a_u32, 0x000b_u32, 0x000c_u32, 0x000d_u32,
     0x0020_u32, 0x0085_u32, 0x00a0_u32, 0x1680_u32, 0x2000_u32,
@@ -35,7 +38,7 @@ sup Char {
     0x2028_u32, 0x2029_u32, 0x202f_u32, 0x205f_u32, 0x3000_u32]
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun len_utf8(&self) -> U32 {
     # Return the number of bytes that this character would take up in UTF-8
     # encoding. Fpr example, ASCII characters would return 1, while some Unicode
@@ -54,7 +57,7 @@ sup Char {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun encode_utf8(&self, buffer: &mut View[U8]) -> U32 {
     # Encode this character into `UTF-8` and write it into the provided buffer.
     # The buffer should have space for at least 4 `U8` values.
@@ -92,7 +95,7 @@ sup Char {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun encode_utf16(&self, buffer: &mut View[U16]) -> U32 {
     # Encode this character into `UTF-16` and write it into the provided buffer.
     # The buffer should have space for at least 2 `U16` values.
@@ -117,7 +120,7 @@ sup Char {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun code_point(&self) -> U32 {
     # The Unicode scalar value this character holds, the inverse of
     # `Char::try_from(U32)`.
@@ -127,7 +130,7 @@ sup Char {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_whitespace(&self) -> Bool {
     # Check if this character is a whitespace character.
     # @ret: `true` if the character is a whitespace character, `false`
@@ -138,7 +141,7 @@ sup Char {
 }
 
 sup Char ext Eq {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun eq(&self, that: &Self) -> Bool {
     # Check if this character is equal to another character.
     # @let that: A reference to another `Char` to compare with.
@@ -149,7 +152,7 @@ sup Char ext Eq {
 }
 
 sup Char ext Ord {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ord(&self, that: &Self) -> S32 {
     # Compare this character with another character.
     # @let that: A reference to another `Char` to compare with.
@@ -160,7 +163,7 @@ sup Char ext Ord {
 }
 
 sup Char ext TryFrom[U32] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_from(that: U32) -> Opt[Self] {
     # Attempt to convert a `U32` value to a `Char`, if it represents a valid
     # Unicode scalar value. If the value is not a valid Unicode scalar value,
@@ -176,7 +179,7 @@ sup Char ext TryFrom[U32] {
 }
 
 sup Char ext From[U32] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(that: U32) -> Self {
     # Convert a `U32` value to a `Char`, if it represents a valid Unicode scalar
     # value. If the value is not a valid Unicode scalar value, error.
@@ -190,12 +193,22 @@ sup Char ext From[U32] {
 }
 
 sup Char ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a character as itself, padded like text.
 
     let text = Str::from(self@)
     formatter.pad(&text)
     ret Pass[Void]()
+  }
+}
+
+sup Char ext Hash {
+  !always_inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the character's code point as a `U32`.
+
+    state.write_u32(self.code_point())
   }
 }

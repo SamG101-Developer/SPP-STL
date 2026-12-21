@@ -1,0 +1,228 @@
+use std::hints::cold_path
+use std::llvm::always_inline
+use std::llvm::cold
+use std::llvm::no_inline
+use std::mem::pointer::NonNull
+
+# The building blocks of `std::hashing::foldhash::FastHasher`, a port of
+# foldhash 0.2.0 (github.com/orlp/foldhash, Zlib licence) by Orson Peters. The
+# constants, the folded multiply and both byte-hashing loops follow its `lib.rs`
+# and `seed.rs` exactly, so a hasher built from the same seeds gives the same
+# hashes as foldhash's `fast::FoldHasher`; `tst/std/hashing/foldhash.spp` checks
+# this against values taken from the crate itself. Change them only together
+# with those tests.
+
+# The fractional digits of pi, foldhash's "ARBITRARY0" to "ARBITRARY11". Any
+# constants with well-spread bits would do; these keep the hashes equal to the
+# reference implementation's.
+!package cmp arbitrary0: U64 = 0x243f6a8885a308d3_u64
+!package cmp arbitrary1: U64 = 0x13198a2e03707344_u64
+!package cmp arbitrary2: U64 = 0xa4093822299f31d0_u64
+!package cmp arbitrary3: U64 = 0x082efa98ec4e6c89_u64
+!package cmp arbitrary4: U64 = 0x452821e638d01377_u64
+!package cmp arbitrary5: U64 = 0xbe5466cf34e90c6c_u64
+!package cmp arbitrary6: U64 = 0xc0ac29b7c97c50dd_u64
+!package cmp arbitrary7: U64 = 0x3f84d5b5b5470917_u64
+!package cmp arbitrary8: U64 = 0x9216d5d98979fb1b_u64
+!package cmp arbitrary9: U64 = 0xd1310ba698dfb5ac_u64
+!package cmp arbitrary10: U64 = 0x2ffd72dbd01adfb7_u64
+!package cmp arbitrary11: U64 = 0xb8e1afed6a267e96_u64
+
+!package
+!always_inline
+!cfg(pointer_width="64")
+fun folded_multiply(x: U64, y: U64) -> U64 {
+  # Multiplies two 64-bit values into 128 bits and folds the two halves
+  # together with xor. Every input bit reaches the middle of the product, so one
+  # call mixes far better than a 64-bit multiply, and on a 64-bit target it is
+  # one widening multiply instruction ("mul" on x86-64, "umulh" + "mul" on
+  # AArch64).
+  # @let x: The first factor.
+  # @let y: The second factor.
+  # @ret: The low half of the product xor its high half.
+
+  let (lo, hi) = std::intrinsics::umul_wide(x, y)
+  ret lo ^ hi
+}
+
+!package
+!always_inline
+!cfg(pointer_width="32")
+fun folded_multiply(x: U64, y: U64) -> U64 {
+  # The 32-bit target's folded multiply: four 32x32 -> 64 multiplies instead of
+  # one 64x64 -> 128, which a 32-bit target can only do through a library call.
+  # It is not the same function as the 64-bit one (foldhash makes the same
+  # trade), so hashes differ between 32- and 64-bit targets; they are never
+  # meant to be stored or sent anywhere.
+  # @let x: The first factor.
+  # @let y: The second factor.
+  # @ret: A folded product with the same mixing quality.
+
+  let lx = U64::from(U32::from(x))
+  let ly = U64::from(U32::from(y))
+  let hx = x >> 32_u32
+  let hy = y >> 32_u32
+  let ll = lx.mul_wrapping(ly)
+  let lh = lx.mul_wrapping(hy)
+  let hl = hx.mul_wrapping(ly)
+  let hh = hx.mul_wrapping(hy)
+  ret (hh ^ ll) ^ (hl ^ lh).rotate_right(32_u32)
+}
+
+!package
+!always_inline
+fun hash_bytes_short(
+  bytes: NonNull[U8], len: USize, accumulator: U64, seeds: &Arr[U64, 6_uz])
+  -> U64 {
+  # Hashes 0 to 16 bytes with one folded multiply. The bytes are read as two
+  # possibly-overlapping words, one from each end, so every length is covered
+  # with at most two loads and no loop: 8 to 16 bytes as two U64s, 4 to 7 as
+  # two U32s, and 1 to 3 as the first, middle and last bytes.
+  # @let bytes: The first byte. At least `len` bytes must be readable from it.
+  # @let len: The number of bytes, at most 16.
+  # @let accumulator: The hasher's running state, already rotated by `len`.
+  # @let seeds: The six shared seeds.
+  # @ret: The new running state.
+
+  let mut s0 = accumulator
+  let mut s1 = seeds[1_uz]@
+  case len of {
+    >= 8_uz {
+      s0 ^= std::intrinsics::load_unaligned[U64](&bytes, 0_uz)
+      s1 ^= std::intrinsics::load_unaligned[U64](&bytes, len - 8_uz)
+    }
+    >= 4_uz {
+      s0 ^= U64::from(std::intrinsics::load_unaligned[U32](&bytes, 0_uz))
+      s1 ^= U64::from(std::intrinsics::load_unaligned[U32](&bytes, len - 4_uz))
+    }
+    > 0_uz {
+      let lo = U64::from(std::intrinsics::load_unaligned[U8](&bytes, 0_uz))
+      let mid = U64::from(std::intrinsics::load_unaligned[U8](&bytes, len / 2_uz))
+      let hi = U64::from(std::intrinsics::load_unaligned[U8](&bytes, len - 1_uz))
+      s0 ^= lo
+      s1 ^= (hi << 8_u32) | mid
+    }
+    else { }
+  }
+  ret folded_multiply(s0, s1)
+}
+
+!package
+!always_inline
+fun load(bytes: NonNull[U8], index: USize) -> U64 {
+  # Reads the 8 bytes at `index` as a native-endian U64, with no alignment
+  # needed. Shortens the loops in `hash_bytes_long`.
+  # @let bytes: The first byte of the input.
+  # @let index: The offset to read from, in bytes.
+  # @ret: The word read.
+
+  ret std::intrinsics::load_unaligned[U64](&bytes, index)
+}
+
+!cold
+!package
+!no_inline
+fun hash_bytes_long(
+  bytes: NonNull[U8], len: USize, accumulator: U64, seeds: &Arr[U64, 6_uz])
+  -> U64 {
+  # Hashes more than 16 bytes. Up to 128 bytes it runs two independent lanes;
+  # above that four, and above 256 six, so the multiplies of one round do not
+  # wait on each other. Each round folds a word from the front of the block with
+  # one from further on. The last block is read from both ends, so its loads
+  # overlap rather than reading past the end. It is out of line and cold, as in
+  # foldhash: keys this long are rare, and keeping it out of `write` keeps the
+  # common short-key path small enough to inline.
+  # @let bytes: The first byte. At least `len` bytes must be readable from it.
+  # @let len: The number of bytes, more than 16.
+  # @let accumulator: The hasher's running state, already rotated by `len`.
+  # @let seeds: The six shared seeds.
+  # @ret: The new running state.
+
+  let seed = seeds[0_uz]@
+  let mut s0 = accumulator
+  let mut s1 = s0.add_wrapping(seeds[1_uz]@)
+  let mut at = 0_uz
+
+  case len > 128_uz {
+    cold_path()
+    let mut s2 = s0.add_wrapping(seeds[2_uz]@)
+    let mut s3 = s0.add_wrapping(seeds[3_uz]@)
+
+    case len > 256_uz {
+      cold_path()
+      let mut s4 = s0.add_wrapping(seeds[4_uz]@)
+      let mut s5 = s0.add_wrapping(seeds[5_uz]@)
+      loop true {
+        s0 = folded_multiply(load(bytes, at) ^ s0, load(bytes, at + 48_uz) ^ seed)
+        s1 = folded_multiply(load(bytes, at + 8_uz) ^ s1, load(bytes, at + 56_uz) ^ seed)
+        s2 = folded_multiply(load(bytes, at + 16_uz) ^ s2, load(bytes, at + 64_uz) ^ seed)
+        s3 = folded_multiply(load(bytes, at + 24_uz) ^ s3, load(bytes, at + 72_uz) ^ seed)
+        s4 = folded_multiply(load(bytes, at + 32_uz) ^ s4, load(bytes, at + 80_uz) ^ seed)
+        s5 = folded_multiply(load(bytes, at + 40_uz) ^ s5, load(bytes, at + 88_uz) ^ seed)
+        at += 96_uz
+        case len - at <= 256_uz { exit }
+      }
+      s0 ^= s4
+      s1 ^= s5
+    }
+
+    loop true {
+      s0 = folded_multiply(load(bytes, at) ^ s0, load(bytes, at + 32_uz) ^ seed)
+      s1 = folded_multiply(load(bytes, at + 8_uz) ^ s1, load(bytes, at + 40_uz) ^ seed)
+      s2 = folded_multiply(load(bytes, at + 16_uz) ^ s2, load(bytes, at + 48_uz) ^ seed)
+      s3 = folded_multiply(load(bytes, at + 24_uz) ^ s3, load(bytes, at + 56_uz) ^ seed)
+      at += 64_uz
+      case len - at <= 128_uz { exit }
+    }
+    s0 ^= s2
+    s1 ^= s3
+  }
+
+  # The last 17 to 128 bytes, read from both ends towards the middle.
+  let rest = len - at
+  s0 = folded_multiply(load(bytes, at) ^ s0, load(bytes, len - 16_uz) ^ seed)
+  s1 = folded_multiply(load(bytes, at + 8_uz) ^ s1, load(bytes, len - 8_uz) ^ seed)
+  case rest >= 32_uz {
+    s0 = folded_multiply(load(bytes, at + 16_uz) ^ s0, load(bytes, len - 32_uz) ^ seed)
+    s1 = folded_multiply(load(bytes, at + 24_uz) ^ s1, load(bytes, len - 24_uz) ^ seed)
+    case rest >= 64_uz {
+      s0 = folded_multiply(load(bytes, at + 32_uz) ^ s0, load(bytes, len - 48_uz) ^ seed)
+      s1 = folded_multiply(load(bytes, at + 40_uz) ^ s1, load(bytes, len - 40_uz) ^ seed)
+      case rest >= 96_uz {
+        s0 = folded_multiply(load(bytes, at + 48_uz) ^ s0, load(bytes, len - 64_uz) ^ seed)
+        s1 = folded_multiply(load(bytes, at + 56_uz) ^ s1, load(bytes, len - 56_uz) ^ seed)
+      }
+    }
+  }
+  ret s0 ^ s1
+}
+
+!package
+!always_inline
+fun shared_seeds_from(seed: U64) -> Arr[U64, 6_uz] {
+  # Expands one 64-bit seed into six shared seeds, each three folded multiplies
+  # after the last, as foldhash's `SharedSeed::from_u64`. The top, middle and
+  # bottom bits are forced on so no seed is zero or close to it: a zero factor
+  # in a folded multiply would erase the input it meets.
+  # @let seed: The seed to expand.
+  # @ret: The six seeds.
+
+  let a = mix3(seed)
+  let b = mix3(a)
+  let c = mix3(b)
+  let d = mix3(c)
+  let e = mix3(d)
+  let f = mix3(e)
+  let ones = (1_u64 << 63_u32) | (1_u64 << 31_u32) | 1_u64
+  ret [a | ones, b | ones, c | ones, d | ones, e | ones, f | ones]
+}
+
+!package
+!always_inline
+fun mix3(x: U64) -> U64 {
+  # Three rounds of foldhash's seed mix, a folded multiply by "ARBITRARY5".
+  # @let x: The value to mix.
+  # @ret: The mixed value.
+
+  ret folded_multiply(folded_multiply(folded_multiply(x, arbitrary5), arbitrary5), arbitrary5)
+}

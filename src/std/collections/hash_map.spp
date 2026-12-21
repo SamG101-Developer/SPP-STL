@@ -1,0 +1,1179 @@
+use std::annotations::versioned
+use std::llvm::always_inline
+use std::llvm::cold
+use std::llvm::inline
+use std::llvm::no_inline
+use std::allocator::Alloc
+use std::allocator::GlobalAlloc
+use std::clone::Clone
+use std::format::Format
+use std::format::Formatter
+use std::hash::BuildHasher
+use std::hash::Hash
+use std::io::StreamErr
+use std::iterator::FromIterator
+use std::iterator::Iterator
+use std::tuple::Pair
+use std::hashing::ops::folded_multiply
+use std::hashing::foldhash::RandomState
+use std::mem::pointer::NonNull
+use std::mem::raw_buf::RawBuf
+use std::ops::drop::Drop
+use std::ops::eq::Eq
+use std::ops::iter::IterMov
+use std::ops::iter::IterRef
+
+# The hash table is Boost's "unordered_flat_map" design (Joaquín M López Muñoz,
+# boost/unordered/detail/foa/core.hpp), without the C++ iterator sentinel:
+#
+# - Slots are split into groups of 15. The number of groups is a power of two,
+#   at least 2. A key's hash picks its first group from its low bits (a mask,
+#   as hashbrown does; Boost shifts the high bits down, which costs a variable
+#   shift and a register on every lookup); insertion takes the first free slot
+#   of that group, or probes further groups quadratically (by triangular
+#   numbers) when it is full.
+# - Each group has 16 bytes of metadata: one tag per slot, then an overflow
+#   byte. A tag is 0 for a free slot and 2-255 for a full one, taken from the
+#   hash's top byte, away from the group bits (0 and 1 are moved to 8 and 9,
+#   which keeps the value mod 8). Byte 15 holds one bit per tag value mod 8:
+#   set when a key with that value was pushed past this group because it was
+#   full. The bit comes from the tag, not the low bits, which every key
+#   starting in the group shares.
+# - A lookup compares all 15 tags at once (`bytes_eq_mask[16]`, one SSE2
+#   compare on x86-64), checks the key only in matching slots, and stops at the
+#   first group whose overflow bit for the hash is clear. So a missing key
+#   usually costs one group, however full the table is.
+# - There are no tombstones: removal clears the tag. A cleared slot that may
+#   have caused an overflow lowers the remaining insert budget by one, so heavy
+#   insert/remove churn rehashes before the probe lengths drift up.
+# - The table holds at most 7/8 of its slots full (all of them for the
+#   smallest, two-group table).
+
+!package cmp group_width: USize = 15_uz
+!package cmp group_bytes: USize = 16_uz
+!package cmp min_groups: USize = 2_uz
+!package cmp tag_free: U8 = 0_u8
+!package cmp group_mask_bits: U32 = 0x7fff_u32
+
+!public
+!versioned(base="0.10.0", new="0.10.0")
+cls HashMap[K, V, S: BuildHasher=RandomState, A: Alloc=GlobalAlloc] {
+  # A map from keys to values, with no order, finding a key in expected constant
+  # time. Keys are compared with `Eq` and placed by their `Hash`, through `S`:
+  # by default `RandomState`, which seeds every map afresh. Entries live in one
+  # flat array, so a lookup touches one 16-byte group of metadata and, when the
+  # key is there, one slot.
+  # @type K: The key type.
+  # @type V: The value type.
+  # @type S: The hashing policy.
+  # @type A: The allocator both arrays come from.
+  # @let tags: The groups' metadata, `group_bytes` per group, zeroed (all free)
+  #   when allocated, from the allocator `slots` holds. Dangling until the first
+  #   allocation.
+  # @let slots: The entries, `group_width` per group, and the allocator. A slot
+  #   holds a value exactly when its tag is not `tag_free`.
+  # @let group_mask: The number of groups minus one; 0 when nothing is
+  #   allocated.
+  # @let length: The number of entries.
+  # @let max_load: How many more entries fit before the table must grow. It
+  #   starts at the table's load limit and loses one on each insert, and on each
+  #   removal that may leave a stale overflow bit.
+  # @let hasher: The hashing policy.
+
+  !package tags: NonNull[U8]
+  !package slots: RawBuf[Pair[K, V], A]
+  !package group_mask: USize
+  !package length: USize
+  !package max_load: USize
+  !package hasher: S
+}
+
+sup [K, V] HashMap[K, V, RandomState, GlobalAlloc] {
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new() -> Self {
+    # An empty map seeded with a fresh `RandomState`. Nothing is allocated until
+    # the first insert.
+    # @ret: The empty map.
+
+    ret Self::new_with_hasher_in(RandomState::new(), GlobalAlloc)
+  }
+
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new_with_capacity(cap: USize) -> Self {
+    # An empty map seeded with a fresh `RandomState`, with room for at least
+    # `cap` entries before it grows.
+    # @let cap: How many entries to make room for.
+    # @ret: The empty map.
+
+    ret Self::new_with_capacity_and_hasher_in(cap, RandomState::new(), GlobalAlloc)
+  }
+}
+
+sup [K, V, S: BuildHasher] HashMap[K, V, S, GlobalAlloc] {
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new_with_hasher(hasher: S) -> Self {
+    # An empty map that hashes with `hasher`. Nothing is allocated until the
+    # first insert.
+    # @let hasher: The hashing policy.
+    # @ret: The empty map.
+
+    ret Self::new_with_hasher_in(hasher, GlobalAlloc)
+  }
+
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new_with_capacity_and_hasher(cap: USize, hasher: S) -> Self {
+    # An empty map that hashes with `hasher`, with room for at least `cap`
+    # entries before it grows.
+    # @let cap: How many entries to make room for.
+    # @let hasher: The hashing policy.
+    # @ret: The empty map.
+
+    ret Self::new_with_capacity_and_hasher_in(cap, hasher, GlobalAlloc)
+  }
+}
+
+sup [K, V, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] {
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new_with_hasher_in(hasher: S, alloc: A) -> Self {
+    # An empty map that hashes with `hasher` and allocates from `alloc`. Nothing
+    # is allocated until the first insert.
+    # @let hasher: The hashing policy.
+    # @let alloc: The allocator.
+    # @ret: The empty map.
+
+    ret HashMap(
+      tags=NonNull[U8]::dangling(),
+      slots=RawBuf[Pair[K, V], A]::new_with_capacity_in(0_uz, alloc),
+      group_mask=0_uz, length=0_uz, max_load=0_uz, hasher)
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new_with_capacity_and_hasher_in(cap: USize, hasher: S, alloc: A) -> Self {
+    # An empty map that hashes with `hasher` and allocates from `alloc`, with
+    # room for at least `cap` entries before it grows. A `cap` of 0 allocates
+    # nothing.
+    # @let cap: How many entries to make room for.
+    # @let hasher: The hashing policy.
+    # @let alloc: The allocator.
+    # @ret: The empty map.
+
+    # If the capacity is 0, then use the normal builder function with the hasher
+    # and allocator.
+    case cap == 0_uz { ret Self::new_with_hasher_in(hasher, alloc) }
+
+    # Get the number of groups needed for the number of entries (the target
+    # capacity), and build a raw buffer for the number of groups * the group
+    # size.
+    let groups = groups_for_entries(cap)
+    let slots = RawBuf[Pair[K, V], A]::new_with_capacity_in(
+      groups * group_width, alloc)
+
+    # Create the tags pointer with the provided allocator and ensure it succeeds
+    # allocation. Create the mask and max load.
+    let tags = slots.alloc
+      .allocate_zeroed[U8](groups * group_bytes)
+      .expect("Allocation failed")
+
+    let max_load = load_limit(groups * group_width)
+    let group_mask = groups - 1_uz
+    ret HashMap(tags, slots, group_mask, length=0_uz, max_load, hasher)
+  }
+
+  !public
+  !always_inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun len(&self) -> USize {
+    # Get the number of entries being used in this map.
+    # @ret: The number of entries (keys and values).
+
+    # Simple field getter.
+    ret self.length
+  }
+
+  !public
+  !always_inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun is_empty(&self) -> Bool {
+    # A hash map is empty when the length counter is 0.
+    # @ret: Whether the map has no entries.
+
+    # Simple field getter.
+    ret self.length == 0_uz
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun capacity(&self) -> USize {
+    # How many entries fit before the next insert grows the table: the entries
+    # there now, plus the remaining insert budget. Removals can lower it.
+    # @ret: The total capacity.
+
+    # Simple field getter.
+    ret self.length + self.max_load
+  }
+
+  !package
+  !always_inline
+  fun hash_of[Q: Hash](&self, key: &Q) -> U64 {
+    # Hashes a key so that the low bits (which pick the group) and the top byte
+    # (the tag) both depend on every input bit. A policy that is not avalanching
+    # gets its hash mixed (Boost's "mulx", a folded multiply by the 64-bit
+    # golden ratio); an avalanching one (foldhash's) is used as it is, sparing a
+    # multiply on every lookup.
+    # @type Q: The type of the key being hashed.
+    # @let key: The key, or a borrowed form that hashes as the key does.
+    # @ret: The hash, mixed if the policy needs it.
+
+    # Hash the key, and for avalanching hashing, return that hash. Otherwise,
+    # use the folded multiply over a constant and return that.
+    let hash = self.hasher.hash_one(key)
+    case self.hasher.is_avalanching() { ret hash }
+    ret folded_multiply(hash, 0x9e3779b97f4a7c15_u64)
+  }
+
+  !package
+  !always_inline
+  fun group_count(&self) -> USize {
+    # The group count is the number of groups active in this hashmap, determined
+    # by the current group mask + 1. 0 for when no slots are active.
+    # @ret: The number of groups, 0 when nothing is allocated.
+
+    # If the slots are empty, there are no groups. Otherwise, use the mask.
+    ret case self.slots.cap() == 0_uz { 0_uz } else { self.group_mask + 1_uz }
+  }
+}
+
+sup [K: Hash and Eq, V, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] {
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun insert(&mut self, key: K, val: V) -> Opt[V] {
+    # Maps `key` to `val`. If the key was already there, its value is replaced
+    # and the old one returned; the key already in the map is kept and `key` is
+    # dropped. Otherwise the entry is added, growing the table first if it is
+    # full.
+    # @let key: The key.
+    # @let val: The value.
+    # @ret: The value `key` mapped to before, or `None`.
+
+    # Hash the key internally. If we find a value at the hash index, replace it
+    # with the new value, and return the old value.
+    let hash = self.hash_of(&key)
+    case self.find_index(&key, hash) is Some(val as index) {
+      ret Some(val=std::mem::ops::replace(&mut self.slots[mut index].val, val))
+    }
+
+    # If there is no more space, grow the map for new insertions, providing an
+    # increased capacity. Claim a slot for the hash.
+    case self.max_load == 0_uz { self.grow_for_insert() }
+    let index = self.claim_slot(hash)
+
+    # Store the key/value pair there inside the slot, and return None (ie there
+    # isn't an old value beign replaced).
+    self.slots.place_at(index, Pair(key, val))
+    ret None
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  cor get_ref[Q: Hash and Eq[K]](&self, key: &Q) -> GenOnce[&V or None] {
+    # Borrows the value `key` maps to. The key may be asked with any type that
+    # compares with `K` and hashes exactly as an equal `K` does: a `&StrView`
+    # finds a `Str` key without building a `Str`. A type that hashes differently
+    # from its equal `K` is never found.
+    # @type Q: The type the key is asked with; `K` itself, or a borrowed form.
+    # @let key: The key to look for.
+    # @ret: A once-generator yielding a borrow of the value, or `None`.
+
+    # Hash the key to find its index. If it exists, then yield an immutable
+    # borrow to the value at the  slot. Otherwise, yield None out.
+    let found = self.find_index(&key, self.hash_of(&key))
+    case found of {
+      is Some(val as index) { gen &self.slots.index_ref_unchecked(index).val }
+      else { gen None }
+    }
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  cor get_mut[Q: Hash and Eq[K]](&mut self, key: &Q) -> GenOnce[&mut V or None] {
+    # Mutably borrows the value `key` maps to, as `get_ref`.
+    # @type Q: The type the key is asked with, as in `get_ref`.
+    # @let key: The key to look for.
+    # @ret: A once-generator yielding a mutable borrow of the value, or `None`.
+
+    # Hash the key to find its index. If it exists, then yield a mutable borrow
+    # to the value at the  slot. Otherwise, yield None out.
+    let found = self.find_index(&key, self.hash_of(&key))
+    case found of {
+      is Some(val as index) { gen &mut self.slots.index_mut_unchecked(index).val }
+      else { gen None }
+    }
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun contains[Q: Hash and Eq[K]](&self, key: &Q) -> Bool {
+    # Whether `key` is in the map.
+    # @type Q: The type the key is asked with, as in `get_ref`.
+    # @let key: The key to look for.
+    # @ret: Whether it is there.
+
+    # A key is only in the map if an index for its hash can be found.
+    ret self.find_index(&key, self.hash_of(&key)).is_some()
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun extend[G: Gen[Pair[K, V]]](&mut self, iter: G) -> Void {
+    # Inserts every entry `iter` yields, in order, as `insert` would: a later
+    # entry for a key already there replaces its value.
+    # @type G: The generator's type.
+    # @let iter: The entries to insert.
+
+    # Exhaust the generator, destructuring each element into its key and value,
+    # and re-inserting them into this map.
+    loop entry in iter {
+      let Pair(key, val) = entry
+      self.insert(key, val)
+    }
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun remove[Q: Hash and Eq[K]](&mut self, key: &Q) -> Opt[V] {
+    # Removes `key` and its value from the map.
+    # @type Q: The type the key is asked with, as in `get_ref`.
+    # @let key: The key to remove.
+    # @ret: The value it mapped to, or `None` if it was not there.
+
+    # Remove the entire entry for the key. If a key/value pair was returned,
+    # just return the key. Otherwise return None.
+    let removed = self.remove_entry(key)
+    case removed is Some(val as entry) {
+      let Pair(key as removed_key, val) = entry
+      ret Some(val)
+    }
+    ret None
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun remove_entry[Q: Hash and Eq[K]](&mut self, key: &Q) -> Opt[Pair[K, V]] {
+    # Removes `key` and its value from the map, handing back both: the key
+    # stored in the map, not the one asked with.
+    # @type Q: The type the key is asked with, as in `get_ref`.
+    # @let key: The key to remove.
+    # @ret: The stored key and its value, or `None` if it was not there.
+
+    # Find the index for the hash of a key, and take the value from the slot
+    # should the key exist. Otherwise return None.
+    let found = self.find_index(&key, self.hash_of(&key))
+    case found is Some(val as index) {
+      ret Some(val=self.take_slot(index))
+    }
+    ret None
+  }
+
+  !package
+  !always_inline
+  fun find_index[Q: Eq[K]](&self, key: &Q, hash: U64) -> Opt[USize] {
+    # The slot holding `key`, found by probing from its first group. Only slots
+    # whose tag matches are compared. The probe stops at the first group whose
+    # overflow bit for the hash is clear: nothing with this hash was ever pushed
+    # past it. The hot path of every lookup, so its arithmetic wraps and slots
+    # are read unchecked (`index_ref_unchecked`): `group` stays under the group
+    # count (masked), so a slot index stays under the capacity, and a tag match
+    # is a full slot. `step` never passes `group_mask`.
+    # @type Q: The type the key is asked with: `K`, or one comparing with it.
+    # @let key: The key to look for.
+    # @let hash: Its mixed hash, from `hash_of`.
+    # @ret: The slot's index, or `None`.
+
+    # An empty map doesn't contain anything, so there could be no groups. Return
+    # None in this case. Otherwise, get the tag entry and tag for the hash. This
+    # is the high bits of the hash.
+    case self.length == 0_uz { ret None }
+    let entry = tag_entry(hash)
+    let tag = U8::from(entry)
+    let slots = self.slots.ptr()
+
+    # The probe starts at the group the hash's low bits (this is the group part
+    # of the hash. The "step" counts the groups moved past, for the probe
+    # sequence and to know when every group has been visited.
+    let mut group = first_group(hash, self.group_mask)
+    let mut step = 0_uz
+
+    # Look in one group per round. Its 16 metadata bytes are compared with the
+    # tag at once (one SSE2 compare), giving "hits": bit i is set when slot i's
+    # tag equals the key's. Bit 15, the overflow byte, is masked off.
+    loop true {
+      let mut hits = match_tag(self.tags, group, tag)
+
+      # If the hits are not 0, then some bits have been set to 1, meaning we
+      # found a match in this group. Prefretch the group from slots for a faster
+      # read when we need it.
+      case hits != 0_u32 {
+        std::intrinsics::prefetch_read[Pair[K, V], std::intrinsics::locality_high](&slots, group.mul_wrapping(group_width))
+
+        # Work through the matches from the lowest first. The "cttz" gets the
+        # lowest bits' position. The "hits & (hits - 1)" formula clears the
+        # tested bit so the next one can be gotten and checked.
+        loop hits != 0_u32 {
+          let index = group
+            .mul_wrapping(group_width)
+            .add_wrapping(USize::from(std::intrinsics::cttz(hits)))
+          case key == self.slots.index_ref_unchecked(index).key { ret Some(val=index) }
+          hits &= hits.sub_wrapping(1_u32)
+        }
+      }
+
+      # If this was reached, then the key wasn't found in the group. If the
+      # overflow bit was never set, then the key doesn't exist, so return None.
+      case is_overflowed_at(self.tags, group, entry).not { ret None }
+
+      # Otherwise, move onto the next group by incrementing the group and
+      # re-masking. The power-of-2 group count and triangular sequence visits
+      # every group once in "group_mask + 1" steps.
+      step = step.add_wrapping(1_uz)
+      case step > self.group_mask { ret None }
+      group = next_group(group, step, self.group_mask)
+    }
+  }
+}
+
+sup [K, V, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] {
+  !package
+  fun claim_slot(&mut self, hash: U64) -> USize {
+    # Takes the first free slot on `hash`'s probe path for a new entry, which
+    # the caller then fills: tags it, counts the entry, and marks every full
+    # group passed over as overflowed for this hash, so lookups know to look
+    # past it. The table must have room (`max_load` above 0), which leaves a
+    # free slot somewhere, and quadratic probing over a power-of-two table
+    # reaches every group.
+    # @let hash: The new key's mixed hash.
+    # @ret: The slot's index.
+
+    # Claim a metadata entry for the hash, increment the length (number of
+    # active elements), decrement the available capacity (not an "overall"); and
+    # return the claimed index.
+    let index = claim_in(self.tags, self.group_mask, hash)
+    self.length += 1_uz
+    self.max_load -= 1_uz
+    ret index
+  }
+
+  !package
+  fun take_slot(&mut self, index: USize) -> Pair[K, V] {
+    # Moves the entry out of a full slot and frees the slot by clearing its tag;
+    # there are no tombstones. The overflow bits are left alone, as other keys
+    # may share them. If this slot's tag names an overflow bit that is set, the
+    # entry may be why it was set, and the bit can now point lookups past this
+    # group for nothing; so the insert budget is not given back for it, which
+    # makes the table rehash (and clear its bits) a little sooner. Boost's
+    # anti-drift rule: without it, heavy insert/remove churn could leave every
+    # group overflowed and every miss probing the whole table. The entry is read
+    # through the pointer, unchecked: `index` is a full slot, so it is in range
+    # and initialized.
+    # @let index: The full slot.
+    # @ret: The entry.
+
+    # Get the group and slot from the index (obtained from "claim_slot"), and
+    # if an overflow was not caused, we have a new free slot for this group.
+    let group = index / group_width
+    let slot = index % group_width
+    case caused_overflow(self.tags, group, slot).not { self.max_load += 1_uz }
+
+    # Write the "free" state into the tags metadata, within the group at the
+    # slot position. Decrement the length and return the value from the slots.
+    write_tag(self.tags, group, slot, tag_free)
+    self.length -= 1_uz
+    ret self.slots.ptr().add(index).read()
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun clear(&mut self) -> Void {
+    # Removes every entry, keeping the table's memory for reuse. Every tag and
+    # overflow bit is reset too, so the whole insert budget comes back.
+
+    let groups = self.group_count()
+    case groups == 0_uz { ret }
+    case std::mem::ops::needs_drop[Pair[K, V]]() and self.length > 0_uz {
+      drop_entries(self.tags, &mut self.slots, groups)
+    }
+    let mut tags = self.tags
+    std::mem::ops::mem_set(&mut tags, tag_free, groups * group_bytes)
+    self.length = 0_uz
+    self.max_load = load_limit(groups * group_width)
+  }
+
+  !package
+  fun release_storage(&mut self) -> Void {
+    # Frees both arrays of an empty map and returns it to the unallocated state
+    # `new` makes. Every entry must already be gone.
+
+    let groups = self.group_count()
+    case groups == 0_uz { ret }
+    self.slots.alloc.deallocate(self.tags, groups * group_bytes)
+    self.slots.adopt(NonNull[Pair[K, V]]::dangling(), 0_uz)
+    self.tags = NonNull[U8]::dangling()
+    self.group_mask = 0_uz
+    self.max_load = 0_uz
+  }
+}
+
+sup [K: Hash, V, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] {
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun reserve(&mut self, additional: USize) -> Void {
+    # Makes room for at least `additional` more entries, so that many inserts
+    # will not grow the table. Does nothing if there is room already. Aborts if
+    # the new size cannot be represented.
+    # @let additional: How many more entries to make room for.
+
+    case additional <= self.max_load { ret }
+    let wanted = self.length.add_checked(additional).expect("HashMap: capacity overflow")
+    self.rehash_to(groups_for_entries(wanted))
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun shrink_to_fit(&mut self) -> Void {
+    # Shrinks the table to the smallest that holds the current entries within
+    # its load limit, or frees it entirely when the map is empty. Shrinking
+    # rehashes, which also clears every overflow bit that removals left behind.
+
+    case self.length == 0_uz {
+      self.release_storage()
+      ret
+    }
+    let groups = groups_for_entries(self.length)
+    case groups < self.group_count() { self.rehash_to(groups) }
+  }
+
+  !package
+  !cold
+  !no_inline
+  fun grow_for_insert(&mut self) -> Void {
+    # Makes room for one more entry, when the insert budget is spent. The new
+    # table is sized for the current entries, one more, and 1/61 of them again:
+    # Boost's margin, so that after removals have eaten the budget (`remove`),
+    # growth still moves to the next size rather than rehashing to the same one
+    # over and over. A map that has never held an entry gets the smallest table.
+
+    self.rehash_to(groups_for_entries(self.length + self.length / 61_uz + 1_uz))
+  }
+
+  !package
+  !cold
+  !no_inline
+  fun rehash_to(&mut self, groups: USize) -> Void {
+    # Moves every entry into a new table of `groups` groups, which must hold
+    # them all within its load limit, then frees the old one. Each entry is
+    # rehashed and placed as a fresh insert would place it, so the new table has
+    # no stale overflow bits, and the whole insert budget of the new size (less
+    # the entries) is restored.
+    # @let groups: The new number of groups, a power of two of at least 2.
+
+    let new_tags = self.slots.alloc.allocate_zeroed[U8](groups * group_bytes).expect("Allocation failed")
+    let new_slots = self.slots.allocate_spare(groups * group_width)
+    let new_mask = groups - 1_uz
+
+    let old_groups = self.group_count()
+    let mut group = 0_uz
+    loop group < old_groups {
+      let mut full = match_full(self.tags, group)
+      loop full != 0_u32 {
+        let index = group * group_width + USize::from(std::intrinsics::cttz(full))
+        let entry = self.slots.take_at(index).expect("HashMap: a full slot is empty")
+        let at = claim_in(new_tags, new_mask, self.hash_of(&entry.key))
+        let mut dest = new_slots.add(at)
+        dest.write(entry)
+        full &= full - 1_u32
+      }
+      group += 1_uz
+    }
+
+    case old_groups > 0_uz { self.slots.alloc.deallocate(self.tags, old_groups * group_bytes) }
+    self.slots.adopt(new_slots, groups * group_width)
+    self.tags = new_tags
+    self.group_mask = new_mask
+    self.max_load = load_limit(groups * group_width) - self.length
+  }
+}
+
+sup [K, V, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] {
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  cor keys(&self) -> Iterator[&K] {
+    # Borrows each key, in no particular order (the table's order, which changes
+    # as the map grows).
+    # @ret: An iterator over the keys.
+
+    let mut remaining = self.length
+    let mut group = 0_uz
+    loop remaining > 0_uz {
+      let mut full = match_full(self.tags, group)
+      loop full != 0_u32 {
+        let index = group * group_width + USize::from(std::intrinsics::cttz(full))
+        full &= full - 1_u32
+        remaining -= 1_uz
+        gen &self.slots.index_ref_unchecked(index).key
+      }
+      group += 1_uz
+    }
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  cor values(&self) -> Iterator[&V] {
+    # Borrows each value, in the order `keys` gives their keys.
+    # @ret: An iterator over the values.
+
+    let mut remaining = self.length
+    let mut group = 0_uz
+    loop remaining > 0_uz {
+      let mut full = match_full(self.tags, group)
+      loop full != 0_u32 {
+        let index = group * group_width + USize::from(std::intrinsics::cttz(full))
+        full &= full - 1_u32
+        remaining -= 1_uz
+        gen &self.slots.index_ref_unchecked(index).val
+      }
+      group += 1_uz
+    }
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  cor values_mut(&mut self) -> Iterator[&mut V] {
+    # Mutably borrows each value, in the order `keys` gives their keys. There is
+    # no mutable iteration over whole entries: changing a key in place would
+    # leave it in the slot of its old hash.
+    # @ret: An iterator over the values.
+
+    let mut remaining = self.length
+    let mut group = 0_uz
+    loop remaining > 0_uz {
+      let mut full = match_full(self.tags, group)
+      loop full != 0_u32 {
+        let index = group * group_width + USize::from(std::intrinsics::cttz(full))
+        full &= full - 1_u32
+        remaining -= 1_uz
+        gen &mut self.slots.index_mut_unchecked(index).val
+      }
+      group += 1_uz
+    }
+  }
+}
+
+sup [K, V, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] ext IterRef[Pair[K, V]] {
+  !versioned(base="0.10.0", new="0.10.0")
+  cor iter_ref(&self) -> Iterator[&Pair[K, V]] {
+    # Borrows each entry, in the order `keys` gives. An entry's `key` and `val`
+    # are read through the borrow (`entry.key`, `entry.val`). The walk stops
+    # once every entry has been yielded, rather than scanning the empty groups
+    # after the last.
+
+    let mut remaining = self.length
+    let mut group = 0_uz
+    loop remaining > 0_uz {
+      let mut full = match_full(self.tags, group)
+      loop full != 0_u32 {
+        let index = group * group_width + USize::from(std::intrinsics::cttz(full))
+        full &= full - 1_u32
+        remaining -= 1_uz
+        gen self.slots.index_ref_unchecked(index)
+      }
+      group += 1_uz
+    }
+  }
+}
+
+sup [K, V, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] ext IterMov[Pair[K, V]] {
+  !versioned(base="0.10.0", new="0.10.0")
+  cor iter_mov(mut self) -> Iterator[Pair[K, V]] {
+    # Consumes the map, yielding each entry by value, in the order `keys` gives.
+    # The table moves into a `HashMapIterMovRest`, and each entry's tag is
+    # cleared as it is taken, so if iteration stops early the rest's `drop`
+    # destroys exactly the entries not yet yielded, then frees the table.
+
+    let groups = self.group_count()
+    let HashMap(tags, slots, group_mask, length, max_load, hasher) = self
+    let mut rest = HashMapIterMovRest(tags=tags, slots=slots, groups=groups)
+    let mut remaining = length
+    let mut group = 0_uz
+    loop remaining > 0_uz {
+      let mut full = match_full(rest.tags, group)
+      loop full != 0_u32 {
+        let slot = USize::from(std::intrinsics::cttz(full))
+        full &= full - 1_u32
+        remaining -= 1_uz
+        write_tag(rest.tags, group, slot, tag_free)
+        let entry = rest.slots.take_at(group * group_width + slot).expect("HashMap: a full slot is empty")
+        gen entry
+      }
+      group += 1_uz
+    }
+  }
+}
+
+!package
+!versioned(base="0.10.0", new="0.10.0")
+cls HashMapIterMovRest[K, V, A: Alloc] {
+  # The table of a map being consumed by `iter_mov`. Taken entries have their
+  # tags cleared, so the full tags always mark exactly the entries still owned.
+  # @let tags: The table's metadata.
+  # @let slots: The table's slots, and the allocator.
+  # @let groups: The number of groups; 0 if nothing was allocated.
+
+  !package tags: NonNull[U8]
+  !package slots: RawBuf[Pair[K, V], A]
+  !package groups: USize
+}
+
+sup [K, V, A: Alloc] HashMapIterMovRest[K, V, A] ext Drop {
+  !versioned(base="0.10.0", new="0.10.0")
+  fun drop(self) -> Void {
+    # Destroys the entries not yielded and frees the metadata; the slot buffer
+    # then frees its own memory.
+
+    let HashMapIterMovRest(tags, mut slots, groups) = self
+    case groups == 0_uz { ret }
+    case std::mem::ops::needs_drop[Pair[K, V]]() {
+      drop_entries(tags, &mut slots, groups)
+    }
+    slots.alloc.deallocate(tags, groups * group_bytes)
+  }
+}
+
+sup [K: Clone, V: Clone, S: BuildHasher and Clone, A: Alloc and Clone] HashMap[K, V, S, A] ext Clone {
+  !versioned(base="0.10.0", new="0.10.0")
+  fun clone(&self) -> Self {
+    # A map of clones of every entry, with a clone of the hashing policy and the
+    # allocator. The cloned policy hashes as the original does, so each entry's
+    # clone goes in the slot the entry is in and the metadata is copied as it
+    # is, overflow bits included: no key is rehashed.
+
+    let groups = self.group_count()
+    case groups == 0_uz { ret Self::new_with_hasher_in(self.hasher.clone(), self.slots.alloc.clone()) }
+    let mut slots = RawBuf[Pair[K, V], A]::new_with_capacity_in(groups * group_width, self.slots.alloc.clone())
+    let mut tags = slots.alloc.allocate[U8](groups * group_bytes).expect("Allocation failed")
+    std::mem::ops::mem_copy(&mut tags, &self.tags, groups * group_bytes)
+
+    let mut remaining = self.length
+    let mut group = 0_uz
+    loop remaining > 0_uz {
+      let mut full = match_full(self.tags, group)
+      loop full != 0_u32 {
+        let index = group * group_width + USize::from(std::intrinsics::cttz(full))
+        full &= full - 1_u32
+        remaining -= 1_uz
+        slots.place_at(index, self.slots[index].clone())
+      }
+      group += 1_uz
+    }
+
+    ret HashMap(
+      tags, slots, group_mask=self.group_mask, length=self.length,
+      max_load=self.max_load, hasher=self.hasher.clone())
+  }
+}
+
+sup [K: Hash and Eq, V: Eq, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] ext Eq {
+  !versioned(base="0.10.0", new="0.10.0")
+  fun eq(&self, that: &Self) -> Bool {
+    # Two maps are equal when they hold the same keys, each mapped to equal
+    # values. The order the entries are stored in, the table sizes and the
+    # hashing seeds do not matter: each of this map's keys is looked up in
+    # `that`.
+
+    case self.length != that.length { ret false }
+    loop entry in self.iter_ref() {
+      let found = that.find_index(&entry.key, that.hash_of(&entry.key))
+      case found of {
+        is Some(val as index) {
+          case that.slots[index].val != entry.val { ret false }
+        }
+        else { ret false }
+      }
+    }
+    ret true
+  }
+}
+
+sup [K: Format, V: Format, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] ext Format {
+  !versioned(base="0.10.0", new="0.10.0")
+  fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
+    # Format a map as `{key: value, key: value}`, in iteration order, the
+    # placeholder's spec applying to each key and value. An empty map is `{}`.
+
+    formatter.write_str("{")
+    let mut after_first = false
+    loop entry in self.iter_ref() {
+      case after_first { formatter.write_str(", ") }
+      entry.key.fmt(&mut formatter)?
+      formatter.write_str(": ")
+      entry.val.fmt(&mut formatter)?
+      after_first = true
+    }
+    formatter.write_str("}")
+    ret Pass[Void]()
+  }
+}
+
+sup [K: Hash and Eq, V] HashMap[K, V] ext FromIterator[Pair[K, V]] {
+  !versioned(base="0.10.0", new="0.10.0")
+  fun from_iter[G: Gen[Pair[K, V]]](iter: G) -> Self {
+    # A map of the entries `iter` yields, seeded with a fresh `RandomState`. A
+    # later entry for a key already seen replaces its value, as `insert` does.
+    # Used by `collect`.
+
+    let mut map = Self::new()
+    map.extend(iter)
+    ret map
+  }
+}
+
+sup [K, V, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] ext Drop {
+  !versioned(base="0.10.0", new="0.10.0")
+  fun drop(self) -> Void {
+    # Destroys every entry in place and frees the metadata, then lets the slot
+    # buffer free its own memory; a buffer never touches its contents, so
+    # nothing is dropped twice. A table of entries that need no destructor skips
+    # the walk entirely.
+
+    let HashMap(tags, mut slots, group_mask, length, max_load, hasher) = self
+    case slots.cap() == 0_uz { ret }
+    let groups = group_mask + 1_uz
+    case std::mem::ops::needs_drop[Pair[K, V]]() and length > 0_uz {
+      drop_entries(tags, &mut slots, groups)
+    }
+    slots.alloc.deallocate(tags, groups * group_bytes)
+  }
+}
+
+!package
+fun drop_entries[T, A: Alloc](tags: NonNull[U8], slots: &mut RawBuf[T, A], groups: USize) -> Void {
+  # Destroys every full slot of a table in place, group by group.
+  # @let tags: The table's metadata.
+  # @let slots: The table's slots.
+  # @let groups: The number of groups.
+
+  let mut g = 0_uz
+  loop g < groups {
+    let mut full = match_full(tags, g)
+    loop full != 0_u32 {
+      let i = USize::from(std::intrinsics::cttz(full))
+      slots.clear_range(g * group_width + i, 1_uz)
+      full &= full - 1_u32
+    }
+    g += 1_uz
+  }
+}
+
+# Sizing.
+
+!package
+fun groups_for_entries(entries: USize) -> USize {
+  # The number of groups a table needs to hold `entries` within its load limit:
+  # enough slots at 7/8 full, as a power of two of groups, at least
+  # `min_groups`. This is Boost's "capacity_for(ceil(n / 0.875))", without the
+  # slot it gives up to a sentinel.
+  # @let entries: The number of entries to hold.
+  # @ret: The number of groups.
+
+  let slots = (entries * 8_uz).div_ceil(7_uz)
+  let groups = slots.div_ceil(group_width)
+  ret next_power_of_two(groups).max(min_groups)
+}
+
+!package
+!always_inline
+fun next_power_of_two(n: USize) -> USize {
+  # @let n: A number of at least 1.
+  # @ret: The smallest power of two not below `n`.
+
+  case n <= 1_uz { ret 1_uz }
+  let bits = U32::from(std::mem::ops::size_of[USize]() * 8_uz)
+  ret 1_uz << (bits - std::intrinsics::ctlz(n - 1_uz))
+}
+
+!package
+!always_inline
+fun load_limit(slots: USize) -> USize {
+  # The most entries a table of `slots` slots may hold: 7/8 of them, or all of
+  # them for the smallest table, where probing can't get long anyway.
+  # @let slots: The number of slots.
+  # @ret: The entry limit.
+
+  ret case slots <= 2_uz * group_width { slots } else { slots - slots / 8_uz }
+}
+
+# Group metadata. A table's tags are `group_bytes` bytes per group: slot i's tag
+# at byte i, the overflow bits at byte `group_width`. The masks have bit i set
+# for slot i, the layout `bytes_eq_mask` gives.
+
+!package
+!always_inline
+fun tag_of(hash: U64) -> U8 {
+  # A full slot's tag: the hash's top byte (the low bits pick the group), with 0
+  # (free) and 1 (kept free for a sentinel, as in Boost) moved to 8 and 9.
+  # Moving by 8 keeps the value mod 8, which names the key's overflow bit. The
+  # remap is a read of `tag_table`, as in Boost: a compare and `cmov` cost 4
+  # instructions more per lookup (2026-12-19).
+  # @let hash: The mixed hash.
+  # @ret: A tag from 2 to 255.
+
+  ret U8::from(tag_entry(hash))
+}
+
+!package
+!always_inline
+fun tag_entry(hash: U64) -> U16 {
+  # A key's tag and overflow bit in one read, for a lookup: the tag is the low
+  # byte (`tag_of`), and the high byte is its bit in a group's overflow byte,
+  # placed where `is_overflowed_at` tests it. Computing the bit by shifting cost
+  # 4 instructions on every lookup, since it is the same at every probe step and
+  # so is computed before the probe starts; from its own table, it held a
+  # register for the table's address (2026-12-19).
+  # @let hash: The mixed hash.
+  # @ret: The tag, and its overflow bit in the high byte.
+
+  ret tag_table[USize::from(hash >> 56_u32)]@
+}
+
+# Every top byte's tag entry, for `tag_entry`: the low byte is the tag (each
+# byte is its own tag, except 0 and 1, which become 8 and 9) and the high byte
+# is the tag's overflow bit, `overflow_bit(tag)`. One read-only block of 512
+# bytes, shared by every map; indexed by a byte, its bounds check folds away.
+
+!package
+!versioned(base="0.10.0", new="0.10.0")
+cmp tag_table: [U16; 256_uz] = [
+  0x0108_u16, 0x0209_u16, 0x0402_u16, 0x0803_u16, 0x1004_u16, 0x2005_u16, 0x4006_u16, 0x8007_u16,
+  0x0108_u16, 0x0209_u16, 0x040a_u16, 0x080b_u16, 0x100c_u16, 0x200d_u16, 0x400e_u16, 0x800f_u16,
+  0x0110_u16, 0x0211_u16, 0x0412_u16, 0x0813_u16, 0x1014_u16, 0x2015_u16, 0x4016_u16, 0x8017_u16,
+  0x0118_u16, 0x0219_u16, 0x041a_u16, 0x081b_u16, 0x101c_u16, 0x201d_u16, 0x401e_u16, 0x801f_u16,
+  0x0120_u16, 0x0221_u16, 0x0422_u16, 0x0823_u16, 0x1024_u16, 0x2025_u16, 0x4026_u16, 0x8027_u16,
+  0x0128_u16, 0x0229_u16, 0x042a_u16, 0x082b_u16, 0x102c_u16, 0x202d_u16, 0x402e_u16, 0x802f_u16,
+  0x0130_u16, 0x0231_u16, 0x0432_u16, 0x0833_u16, 0x1034_u16, 0x2035_u16, 0x4036_u16, 0x8037_u16,
+  0x0138_u16, 0x0239_u16, 0x043a_u16, 0x083b_u16, 0x103c_u16, 0x203d_u16, 0x403e_u16, 0x803f_u16,
+  0x0140_u16, 0x0241_u16, 0x0442_u16, 0x0843_u16, 0x1044_u16, 0x2045_u16, 0x4046_u16, 0x8047_u16,
+  0x0148_u16, 0x0249_u16, 0x044a_u16, 0x084b_u16, 0x104c_u16, 0x204d_u16, 0x404e_u16, 0x804f_u16,
+  0x0150_u16, 0x0251_u16, 0x0452_u16, 0x0853_u16, 0x1054_u16, 0x2055_u16, 0x4056_u16, 0x8057_u16,
+  0x0158_u16, 0x0259_u16, 0x045a_u16, 0x085b_u16, 0x105c_u16, 0x205d_u16, 0x405e_u16, 0x805f_u16,
+  0x0160_u16, 0x0261_u16, 0x0462_u16, 0x0863_u16, 0x1064_u16, 0x2065_u16, 0x4066_u16, 0x8067_u16,
+  0x0168_u16, 0x0269_u16, 0x046a_u16, 0x086b_u16, 0x106c_u16, 0x206d_u16, 0x406e_u16, 0x806f_u16,
+  0x0170_u16, 0x0271_u16, 0x0472_u16, 0x0873_u16, 0x1074_u16, 0x2075_u16, 0x4076_u16, 0x8077_u16,
+  0x0178_u16, 0x0279_u16, 0x047a_u16, 0x087b_u16, 0x107c_u16, 0x207d_u16, 0x407e_u16, 0x807f_u16,
+  0x0180_u16, 0x0281_u16, 0x0482_u16, 0x0883_u16, 0x1084_u16, 0x2085_u16, 0x4086_u16, 0x8087_u16,
+  0x0188_u16, 0x0289_u16, 0x048a_u16, 0x088b_u16, 0x108c_u16, 0x208d_u16, 0x408e_u16, 0x808f_u16,
+  0x0190_u16, 0x0291_u16, 0x0492_u16, 0x0893_u16, 0x1094_u16, 0x2095_u16, 0x4096_u16, 0x8097_u16,
+  0x0198_u16, 0x0299_u16, 0x049a_u16, 0x089b_u16, 0x109c_u16, 0x209d_u16, 0x409e_u16, 0x809f_u16,
+  0x01a0_u16, 0x02a1_u16, 0x04a2_u16, 0x08a3_u16, 0x10a4_u16, 0x20a5_u16, 0x40a6_u16, 0x80a7_u16,
+  0x01a8_u16, 0x02a9_u16, 0x04aa_u16, 0x08ab_u16, 0x10ac_u16, 0x20ad_u16, 0x40ae_u16, 0x80af_u16,
+  0x01b0_u16, 0x02b1_u16, 0x04b2_u16, 0x08b3_u16, 0x10b4_u16, 0x20b5_u16, 0x40b6_u16, 0x80b7_u16,
+  0x01b8_u16, 0x02b9_u16, 0x04ba_u16, 0x08bb_u16, 0x10bc_u16, 0x20bd_u16, 0x40be_u16, 0x80bf_u16,
+  0x01c0_u16, 0x02c1_u16, 0x04c2_u16, 0x08c3_u16, 0x10c4_u16, 0x20c5_u16, 0x40c6_u16, 0x80c7_u16,
+  0x01c8_u16, 0x02c9_u16, 0x04ca_u16, 0x08cb_u16, 0x10cc_u16, 0x20cd_u16, 0x40ce_u16, 0x80cf_u16,
+  0x01d0_u16, 0x02d1_u16, 0x04d2_u16, 0x08d3_u16, 0x10d4_u16, 0x20d5_u16, 0x40d6_u16, 0x80d7_u16,
+  0x01d8_u16, 0x02d9_u16, 0x04da_u16, 0x08db_u16, 0x10dc_u16, 0x20dd_u16, 0x40de_u16, 0x80df_u16,
+  0x01e0_u16, 0x02e1_u16, 0x04e2_u16, 0x08e3_u16, 0x10e4_u16, 0x20e5_u16, 0x40e6_u16, 0x80e7_u16,
+  0x01e8_u16, 0x02e9_u16, 0x04ea_u16, 0x08eb_u16, 0x10ec_u16, 0x20ed_u16, 0x40ee_u16, 0x80ef_u16,
+  0x01f0_u16, 0x02f1_u16, 0x04f2_u16, 0x08f3_u16, 0x10f4_u16, 0x20f5_u16, 0x40f6_u16, 0x80f7_u16,
+  0x01f8_u16, 0x02f9_u16, 0x04fa_u16, 0x08fb_u16, 0x10fc_u16, 0x20fd_u16, 0x40fe_u16, 0x80ff_u16]
+
+!package
+!always_inline
+fun match_tag(tags: NonNull[U8], group: USize, tag: U8) -> U32 {
+  # Given the metadata tags list, a group id and a tag id, search for the group
+  # in the tags list, and within this group, find any matching tags.
+  # @let tags: The table's metadata.
+  # @let group: The group to look in.
+  # @let tag: The tag to find.
+  # @ret: A mask of the group's slots holding `tag`.
+
+  ret U32::from(std::intrinsics::bytes_eq_mask[16_u32](
+    &tags, tag, group.mul_wrapping(group_bytes))) & group_mask_bits
+}
+
+!package
+!always_inline
+fun match_free(tags: NonNull[U8], group: USize) -> U32 {
+  # @let tags: The table's metadata.
+  # @let group: The group to look in.
+  # @ret: A mask of the group's free slots.
+
+  ret match_tag(tags, group, tag_free)
+}
+
+!package
+!always_inline
+fun match_full(tags: NonNull[U8], group: USize) -> U32 {
+  # @let tags: The table's metadata.
+  # @let group: The group to look in.
+  # @ret: A mask of the group's full slots.
+
+  ret match_free(tags, group) ^ group_mask_bits
+}
+
+!package
+!always_inline
+fun overflow_bit(tag: U8) -> U8 {
+  # @let tag: A key's tag.
+  # @ret: The overflow byte's bit for it: bit (tag mod 8).
+
+  ret 1_u8 << U32::from(tag & 7_u8)
+}
+
+!package
+!always_inline
+fun is_overflowed(tags: NonNull[U8], group: USize, tag: U8) -> Bool {
+  # Whether a key with this tag may have been pushed past the group. If not, a
+  # lookup for it can stop here.
+  # @let tags: The table's metadata.
+  # @let group: The group.
+  # @let tag: The key's tag.
+  # @ret: Whether the group's overflow bit for `tag` is set.
+  #
+  # The overflow byte is read as the high half of the group's last two bytes
+  # (every target is little-endian). The probe has just loaded all 16 bytes, and
+  # the compiler merges the two loads: from a byte, baseline x86-64 (no
+  # `pextrb`) extracts it through the stack on every lookup; from a half, it
+  # extracts with one `pextrw` (2026-12-19).
+
+  let pair = std::intrinsics::load_unaligned[U16](&tags, group.mul_wrapping(group_bytes).add_wrapping(group_width - 1_uz))
+  ret pair & (U16::from(overflow_bit(tag)) << 8_u32) != 0_u16
+}
+
+!package
+!always_inline
+fun is_overflowed_at(tags: NonNull[U8], group: USize, entry: U16) -> Bool {
+  # `is_overflowed`, for a lookup that holds the key's `tag_entry`.
+  # @let tags: The table's metadata.
+  # @let group: The group.
+  # @let entry: The key's tag entry.
+  # @ret: Whether the group's overflow bit for the entry's tag is set.
+
+  let pair = std::intrinsics::load_unaligned[U16](&tags, group.mul_wrapping(group_bytes).add_wrapping(group_width - 1_uz))
+  ret pair & entry & 0xff00_u16 != 0_u16
+}
+
+!package
+!always_inline
+fun mark_overflow(tags: NonNull[U8], group: USize, tag: U8) -> Void {
+  # Records that a key with this tag was pushed past the full group.
+  # @let tags: The table's metadata.
+  # @let group: The full group.
+  # @let tag: The key's tag.
+
+  let at = group.mul_wrapping(group_bytes).add_wrapping(group_width)
+  let byte = std::intrinsics::load_unaligned[U8](&tags, at)
+  let mut dest = tags
+  std::intrinsics::store_unaligned(&mut dest, byte | overflow_bit(tag), at)
+}
+
+!package
+!always_inline
+fun read_tag(tags: NonNull[U8], group: USize, slot: USize) -> U8 {
+  # @let tags: The table's metadata.
+  # @let group: The group.
+  # @let slot: The slot in the group, below `group_width`.
+  # @ret: The slot's tag.
+
+  ret std::intrinsics::load_unaligned[U8](&tags, group.mul_wrapping(group_bytes).add_wrapping(slot))
+}
+
+!package
+!always_inline
+fun write_tag(tags: NonNull[U8], group: USize, slot: USize, tag: U8) -> Void {
+  # Sets a slot's tag: a hash's tag when it is filled, `tag_free` when it is
+  # emptied.
+  # @let tags: The table's metadata.
+  # @let group: The group.
+  # @let slot: The slot in the group, below `group_width`.
+  # @let tag: The new tag.
+
+  let mut dest = tags
+  std::intrinsics::store_unaligned(&mut dest, tag, group.mul_wrapping(group_bytes).add_wrapping(slot))
+}
+
+!package
+!always_inline
+fun caused_overflow(tags: NonNull[U8], group: USize, slot: USize) -> Bool {
+  # Whether the key in this slot may be the reason an overflow bit is set in its
+  # group: the bit its tag names is set. Removing such a key can't clear the bit
+  # (others may share it), so removal charges the insert budget.
+  # @let tags: The table's metadata.
+  # @let group: The group.
+  # @let slot: The full slot.
+  # @ret: Whether the group's overflow bit for the slot's tag is set.
+
+  ret is_overflowed(tags, group, read_tag(tags, group, slot))
+}
+
+# Probing: the first group comes from the hash; each step moves one group
+# further than the last (1, 2, 3, ...), which visits every group of a
+# power-of-two table once in its first `groups` steps.
+
+!package
+!always_inline
+fun first_group(hash: U64, mask: USize) -> USize {
+  # @let hash: The mixed hash.
+  # @let mask: The table's `group_mask`.
+  # @ret: The group a key with this hash is first looked for in: the hash's low
+  #   bits.
+
+  ret USize::from(hash & U64::from(mask))
+}
+
+!package
+!always_inline
+fun claim_in(tags: NonNull[U8], group_mask: USize, hash: U64) -> USize {
+  # Takes the first free slot on `hash`'s probe path in a table's metadata: tags
+  # it, and marks every full group passed over as overflowed for this hash, so
+  # lookups know to look past it. The table must have a free slot, which
+  # quadratic probing over a power-of-two table is sure to reach. It is shared
+  # by insertion and by rehashing into a new table.
+  # @let tags: The table's metadata.
+  # @let group_mask: Its number of groups minus one.
+  # @let hash: The new key's mixed hash.
+  # @ret: The slot's index.
+
+  let tag = tag_of(hash)
+  let mut group = first_group(hash, group_mask)
+  let mut step = 0_uz
+  let mut free = match_free(tags, group)
+  loop free == 0_u32 {
+    mark_overflow(tags, group, tag)
+    step += 1_uz
+    group = next_group(group, step, group_mask)
+    free = match_free(tags, group)
+  }
+  let slot = USize::from(std::intrinsics::cttz(free))
+  write_tag(tags, group, slot, tag)
+  ret group * group_width + slot
+}
+
+!package
+!always_inline
+fun next_group(group: USize, step: USize, mask: USize) -> USize {
+  # @let group: The group just probed.
+  # @let step: The number of this step, from 1.
+  # @let mask: The table's `group_mask`.
+  # @ret: The next group to probe.
+
+  ret group.add_wrapping(step) & mask
+}

@@ -1,0 +1,406 @@
+use std::allocator::Alloc
+use std::allocator::GlobalAlloc
+use std::annotations::versioned
+use std::clone::Clone
+use std::collections::hash_map::HashMap
+use std::format::Format
+use std::format::Formatter
+use std::hash::BuildHasher
+use std::hash::Hash
+use std::hashing::foldhash::RandomState
+use std::io::StreamErr
+use std::iterator::FromIterator
+use std::iterator::Iterator
+use std::llvm::inline
+use std::ops::eq::Eq
+use std::ops::iter::IterMov
+use std::ops::iter::IterRef
+use std::tuple::Pair
+
+!public
+!versioned(base="0.10.0", new="0.10.0")
+cls HashSet[K, S: BuildHasher=RandomState, A: Alloc=GlobalAlloc] {
+  # A set of keys, with no order, finding a key in expected constant time. It
+  # is a `HashMap` whose values are `Void`, which take no space, so a slot is
+  # just its key and the table, growth, removal and iteration are the map's.
+  # Keys are compared with `Eq` and placed by their `Hash`, through `S`: by
+  # default `RandomState`, which seeds every set afresh.
+  # @type K: The keys' type.
+  # @type S: The hashing policy.
+  # @type A: The allocator for the table.
+  # @let map: The map of each key to `Void`.
+
+  !package map: HashMap[K, Void, S, A]
+}
+
+sup [K] HashSet[K, RandomState, GlobalAlloc] {
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new() -> Self {
+    # An empty set seeded with a fresh `RandomState`. Nothing is allocated
+    # until the first insert.
+    # @ret: The empty set.
+
+    ret HashSet(map=HashMap[K, Void]::new())
+  }
+
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new_with_capacity(cap: USize) -> Self {
+    # An empty set seeded with a fresh `RandomState`, with room for at least
+    # `cap` keys before it grows.
+    # @let cap: How many keys to make room for.
+    # @ret: The empty set.
+
+    ret HashSet(map=HashMap[K, Void]::new_with_capacity(cap))
+  }
+}
+
+sup [K, S: BuildHasher] HashSet[K, S, GlobalAlloc] {
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new_with_hasher(hasher: S) -> Self {
+    # An empty set hashing with `hasher`. Nothing is allocated until the first
+    # insert.
+    # @let hasher: The hashing policy.
+    # @ret: The empty set.
+
+    ret HashSet(map=HashMap[K, Void, S]::new_with_hasher(hasher))
+  }
+
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new_with_capacity_and_hasher(cap: USize, hasher: S) -> Self {
+    # An empty set hashing with `hasher`, with room for at least `cap` keys
+    # before it grows.
+    # @let cap: How many keys to make room for.
+    # @let hasher: The hashing policy.
+    # @ret: The empty set.
+
+    ret HashSet(map=HashMap[K, Void, S]::new_with_capacity_and_hasher(cap, hasher))
+  }
+}
+
+sup [K, S: BuildHasher, A: Alloc] HashSet[K, S, A] {
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new_with_hasher_in(hasher: S, alloc: A) -> Self {
+    # An empty set hashing with `hasher` and allocating from `alloc`. Nothing
+    # is allocated until the first insert.
+    # @let hasher: The hashing policy.
+    # @let alloc: The allocator for the table.
+    # @ret: The empty set.
+
+    ret HashSet(map=HashMap[K, Void, S, A]::new_with_hasher_in(hasher, alloc))
+  }
+
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun new_with_capacity_and_hasher_in(cap: USize, hasher: S, alloc: A) -> Self {
+    # An empty set hashing with `hasher` and allocating from `alloc`, with room
+    # for at least `cap` keys before it grows.
+    # @let cap: How many keys to make room for.
+    # @let hasher: The hashing policy.
+    # @let alloc: The allocator for the table.
+    # @ret: The empty set.
+
+    ret HashSet(map=HashMap[K, Void, S, A]::new_with_capacity_and_hasher_in(cap, hasher, alloc))
+  }
+
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun len(&self) -> USize {
+    # @ret: The number of keys in the set.
+
+    ret self.map.len()
+  }
+
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun is_empty(&self) -> Bool {
+    # @ret: Whether the set has no keys.
+
+    ret self.map.is_empty()
+  }
+
+  !public
+  !inline
+  !versioned(base="0.10.0", new="0.10.0")
+  fun capacity(&self) -> USize {
+    # @ret: How many keys the set can hold before it next grows.
+
+    ret self.map.capacity()
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun clear(&mut self) -> Void {
+    # Removes every key, keeping the table's memory for reuse.
+
+    self.map.clear()
+  }
+}
+
+sup [K, S: BuildHasher, A: Alloc] HashSet[K, S, A] ext IterRef[K] {
+  !versioned(base="0.10.0", new="0.10.0")
+  cor iter_ref(&self) -> Iterator[&K] {
+    # Borrows each key, in no particular order (the table's order, which
+    # changes as the set grows).
+
+    loop key in self.map.keys() {
+      gen key
+    }
+  }
+}
+
+sup [K: Hash, S: BuildHasher, A: Alloc] HashSet[K, S, A] {
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun reserve(&mut self, additional: USize) -> Void {
+    # Makes room for at least `additional` more keys before the set next grows.
+    # @let additional: How many more keys to make room for.
+
+    self.map.reserve(additional)
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun shrink_to_fit(&mut self) -> Void {
+    # Shrinks the table to the smallest that holds the keys, freeing it when
+    # the set is empty.
+
+    self.map.shrink_to_fit()
+  }
+}
+
+sup [K: Hash and Eq, S: BuildHasher, A: Alloc] HashSet[K, S, A] {
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun insert(&mut self, key: K) -> Bool {
+    # Adds `key` to the set. If an equal key is already there, it is kept and
+    # `key` is dropped.
+    # @let key: The key to add.
+    # @ret: Whether the key was new.
+
+    ret self.map.insert(key, Void).is_none()
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun contains[Q: Hash and Eq[K]](&self, key: &Q) -> Bool {
+    # Whether the set has a key equal to `key`. The key may be asked with any
+    # type that compares with `K` and hashes as an equal `K` does, as in
+    # `HashMap::get_ref`: a `&StrView` for a set of `Str`.
+    # @type Q: The type the key is asked with; `K` itself, or a borrowed form.
+    # @let key: The key to look for.
+    # @ret: Whether the set has a key equal to `key`.
+
+    ret self.map.contains(key)
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun remove[Q: Hash and Eq[K]](&mut self, key: &Q) -> Bool {
+    # Removes the key equal to `key`, if there is one.
+    # @type Q: The type the key is asked with, as in `contains`.
+    # @let key: The key to remove.
+    # @ret: Whether a key was removed.
+
+    ret self.map.remove(key).is_some()
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun take[Q: Hash and Eq[K]](&mut self, key: &Q) -> Opt[K] {
+    # Removes the key equal to `key` and hands it back: the key stored in the
+    # set, not the one asked with.
+    # @type Q: The type the key is asked with, as in `contains`.
+    # @let key: The key to remove.
+    # @ret: The stored key, or `None` if there was none.
+
+    let removed = self.map.remove_entry(key)
+    case removed of {
+      is Some(val as entry) {
+        let Pair(key as stored, val) = entry
+        ret Some(val=stored)
+      }
+    }
+    ret None
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun extend[G: Gen[K]](&mut self, iter: G) -> Void {
+    # Adds every key `iter` yields, as `insert` would.
+    # @type G: The generator's type.
+    # @let iter: The keys to add.
+
+    loop key in iter {
+      self.map.insert(key, Void)
+    }
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun is_subset(&self, that: &Self) -> Bool {
+    # @let that: The other set.
+    # @ret: Whether every key of this set is in `that`.
+
+    case self.len() > that.len() { ret false }
+    loop key in self.iter_ref() {
+      case that.contains(&key).not { ret false }
+    }
+    ret true
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun is_superset(&self, that: &Self) -> Bool {
+    # @let that: The other set.
+    # @ret: Whether every key of `that` is in this set.
+
+    ret that.is_subset(&self)
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  fun is_disjoint(&self, that: &Self) -> Bool {
+    # Walks the smaller set and looks each key up in the larger.
+    # @let that: The other set.
+    # @ret: Whether the sets have no key in common.
+
+    case self.len() > that.len() { ret that.is_disjoint(&self) }
+    loop key in self.iter_ref() {
+      case that.contains(&key) { ret false }
+    }
+    ret true
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  cor intersection(&self, that: &Self) -> Iterator[&K] {
+    # Borrows each key of this set that is also in `that`.
+    # @let that: The other set.
+    # @ret: An iterator over the common keys, borrowed from this set.
+
+    loop key in self.iter_ref() {
+      case that.contains(&key) { gen key }
+    }
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  cor difference(&self, that: &Self) -> Iterator[&K] {
+    # Borrows each key of this set that is not in `that`.
+    # @let that: The other set.
+    # @ret: An iterator over the keys only this set has.
+
+    loop key in self.iter_ref() {
+      case that.contains(&key).not { gen key }
+    }
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  cor symmetric_difference(&self, that: &Self) -> Iterator[&K] {
+    # Borrows each key in exactly one of the sets: this set's first, then
+    # `that`'s.
+    # @let that: The other set.
+    # @ret: An iterator over the keys only one set has.
+
+    loop key in self.iter_ref() {
+      case that.contains(&key).not { gen key }
+    }
+    loop key in that.iter_ref() {
+      case self.contains(&key).not { gen key }
+    }
+  }
+
+  !public
+  !versioned(base="0.10.0", new="0.10.0")
+  cor union(&self, that: &Self) -> Iterator[&K] {
+    # Borrows each key in either set once: all of this set's, then those of
+    # `that` this set lacks.
+    # @let that: The other set.
+    # @ret: An iterator over the keys of both.
+
+    loop key in self.iter_ref() {
+      gen key
+    }
+    loop key in that.iter_ref() {
+      case self.contains(&key).not { gen key }
+    }
+  }
+}
+
+sup [K, S: BuildHasher, A: Alloc] HashSet[K, S, A] ext IterMov[K] {
+  !versioned(base="0.10.0", new="0.10.0")
+  cor iter_mov(self) -> Iterator[K] {
+    # Consumes the set, yielding each key by value. Stopping early drops the
+    # keys not yielded (the map's `iter_mov` does).
+
+    let HashSet(map) = self
+    loop entry in map.iter_mov() {
+      let Pair(key, val) = entry
+      gen key
+    }
+  }
+}
+
+sup [K: Clone, S: BuildHasher and Clone, A: Alloc and Clone] HashSet[K, S, A] ext Clone {
+  !versioned(base="0.10.0", new="0.10.0")
+  fun clone(&self) -> Self {
+    # A set of clones of every key, hashing and allocating as this one does.
+    # Each clone goes in the slot of its original: nothing is rehashed.
+
+    ret HashSet(map=self.map.clone())
+  }
+}
+
+sup [K: Hash and Eq, S: BuildHasher, A: Alloc] HashSet[K, S, A] ext Eq {
+  !versioned(base="0.10.0", new="0.10.0")
+  fun eq(&self, that: &Self) -> Bool {
+    # Two sets are equal when they hold the same keys, however they are stored
+    # and whatever their seeds.
+
+    ret self.len() == that.len() and self.is_subset(&that)
+  }
+}
+
+sup [K: Format, S: BuildHasher, A: Alloc] HashSet[K, S, A] ext Format {
+  !versioned(base="0.10.0", new="0.10.0")
+  fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
+    # Format a set as `{key, key}`, in iteration order, the placeholder's spec
+    # applying to each key. An empty set is `{}`.
+
+    formatter.write_str("{")
+    let mut after_first = false
+    loop key in self.iter_ref() {
+      case after_first { formatter.write_str(", ") }
+      key.fmt(&mut formatter)?
+      after_first = true
+    }
+    formatter.write_str("}")
+    ret Pass[Void]()
+  }
+}
+
+sup [K: Hash and Eq] HashSet[K] ext FromIterator[K] {
+  !versioned(base="0.10.0", new="0.10.0")
+  fun from_iter[G: Gen[K]](iter: G) -> Self {
+    # A set of the keys `iter` yields, seeded with a fresh `RandomState`.
+    # Repeated keys are kept once. Used by `collect`.
+
+    let mut set = Self::new()
+    set.extend(iter)
+    ret set
+  }
+}
