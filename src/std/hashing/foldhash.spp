@@ -1,0 +1,354 @@
+use std::annotations::versioned
+use std::clone::Clone
+use std::hash::BuildHasher
+use std::hash::Hash
+use std::hash::Hasher
+use std::llvm::always_inline
+use std::llvm::inline
+use std::random::OsRng
+use std::hashing::ops::arbitrary1
+use std::hashing::ops::arbitrary10
+use std::hashing::ops::arbitrary11
+use std::hashing::ops::arbitrary2
+use std::hashing::ops::arbitrary3
+use std::hashing::ops::arbitrary6
+use std::hashing::ops::arbitrary7
+use std::hashing::ops::arbitrary8
+use std::hashing::ops::arbitrary9
+use std::hashing::ops::folded_multiply
+use std::hashing::ops::hash_bytes_long
+use std::hashing::ops::hash_bytes_short
+use std::hashing::ops::shared_seeds_from
+
+# foldhash's fast hasher and its two seeding policies: `FastHasher` is the
+# `Hasher`, `RandomState` (seeds from the OS, the default for hash maps) and
+# `FixedState` (fixed seeds, reproducible within one build) are the
+# `BuildHasher`s that make it. A port of foldhash 0.2.0; its arithmetic is in
+# `std::hashing::ops`.
+
+!public
+!versioned(base="1.1.0", new="1.1.0")
+cls SharedSeed {
+  # The six 64-bit seeds a `FastHasher` mixes its input with, shared by every
+  # hasher a `RandomState` or `FixedState` builds. `fixed()` gives foldhash's
+  # fixed seeds; `from_u64` expands any 64-bit seed into six well-spread ones.
+  # @let seeds: The six seeds, each with its top, middle and bottom bits set.
+
+  !package seeds: [U64; 6_uz]
+}
+
+sup SharedSeed ext Copy { }
+
+sup SharedSeed ext Clone {
+  !versioned(base="1.1.0", new="1.1.0")
+  fun clone(&self) -> Self {
+    # Six seeds; a clone is a copy.
+
+    ret self@
+  }
+}
+
+sup SharedSeed {
+  !public
+  !inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun from_u64(seed: U64) -> SharedSeed {
+    # Expands one seed into six. The same seed always gives the same six.
+    # @let seed: The seed to expand.
+    # @ret: The shared seeds.
+
+    ret SharedSeed(seeds=shared_seeds_from(seed))
+  }
+
+  !public
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun fixed() -> SharedSeed {
+    # The fixed seeds foldhash uses for its deterministic hashers.
+    # @ret: The shared seeds.
+
+    ret SharedSeed(seeds=[
+      arbitrary6, arbitrary7, arbitrary8, arbitrary9, arbitrary10, arbitrary11])
+  }
+}
+
+!public
+!versioned(base="1.1.0", new="1.1.0")
+cls FastHasher {
+  # The default hasher: foldhash's "fast" variant (see `std::hashing::ops`).
+  # Integers are packed into a 128-bit sponge and folded into the accumulator
+  # with one multiply per 128 bits written, so hashing a U64 key is about one
+  # multiply. Byte runs are hashed 16 bytes a round. It is seeded, which stops
+  # precomputed collision attacks, but it is not a keyed cryptographic hash: an
+  # attacker who can probe hashes may still find collisions. Its output differs
+  # between 32- and 64-bit targets and may change between versions, so never
+  # store or send it.
+  # @let accumulator: The running state.
+  # @let sponge: Integers written since the last fold, packed from bit 0 up.
+  # @let sponge_len: How many bits of `sponge` are in use.
+  # @let seeds: The shared seeds, copied in from the builder.
+
+  accumulator: U64
+  sponge: U128
+  sponge_len: U8
+  seeds: [U64; 6_uz]
+}
+
+sup FastHasher {
+  !public
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun with_seed(per_hasher_seed: U64, shared_seed: &SharedSeed) -> FastHasher {
+    # Builds a hasher whose running state starts at `per_hasher_seed`. Two
+    # hashers with the same seeds give the same hashes for the same input.
+    # @let per_hasher_seed: The starting state.
+    # @let shared_seed: The seeds to mix with. They are copied in; after
+    #   inlining the copy disappears and the seeds are read from where they are.
+    # @ret: The new hasher.
+
+    ret FastHasher(accumulator=per_hasher_seed, sponge=0_u128, sponge_len=0_u8, seeds=shared_seed.seeds)
+  }
+
+  !always_inline
+  fun write_num(&mut self, value: U128, bits: U8) -> Void {
+    # Packs an integer of `bits` bits into the sponge. When it would overflow
+    # 128 bits, the full sponge is folded into the accumulator and the new
+    # integer starts the next one.
+    # @let value: The integer, zero-extended.
+    # @let bits: Its width in bits: 8, 16, 32 or 64.
+
+    case U32::from(self.sponge_len) + U32::from(bits) > 128_u32 {
+      let lo = U64::from(self.sponge)
+      let hi = U64::from(self.sponge >> 64_u32)
+      self.accumulator = folded_multiply(lo ^ self.accumulator, hi ^ self.seeds[0_uz]@)
+      self.sponge = value
+      self.sponge_len = bits
+    }
+    else {
+      self.sponge |= value << U32::from(self.sponge_len)
+      self.sponge_len += bits
+    }
+  }
+}
+
+sup FastHasher ext Hasher {
+  !always_inline
+  fun write(&mut self, bytes: &View[U8]) -> Void {
+    # The length is mixed in first, by rotating the state, so the end of every
+    # run is unambiguous without an end marker.
+
+    let len = bytes.len()
+    let ptr = bytes.ptr()
+    let accumulator = self.accumulator.rotate_right(U32::from(len))
+    self.accumulator = case len <= 16_uz {
+      hash_bytes_short(ptr, len, accumulator, &self.seeds)
+    }
+    else {
+      hash_bytes_long(ptr, len, accumulator, &self.seeds)
+    }
+  }
+
+  !always_inline
+  fun finish(&self) -> U64 {
+    ret case self.sponge_len > 0_u8 {
+      let lo = U64::from(self.sponge)
+      let hi = U64::from(self.sponge >> 64_u32)
+      folded_multiply(lo ^ self.accumulator, hi ^ self.seeds[0_uz]@)
+    }
+    else {
+      self.accumulator
+    }
+  }
+
+  !always_inline
+  fun write_u8(&mut self, i: U8) -> Void {
+    self.write_num(U128::from(i), 8_u8)
+  }
+
+  !always_inline
+  fun write_u16(&mut self, i: U16) -> Void {
+    self.write_num(U128::from(i), 16_u8)
+  }
+
+  !always_inline
+  fun write_u32(&mut self, i: U32) -> Void {
+    self.write_num(U128::from(i), 32_u8)
+  }
+
+  !always_inline
+  fun write_u64(&mut self, i: U64) -> Void {
+    self.write_num(U128::from(i), 64_u8)
+  }
+
+  !always_inline
+  fun write_u128(&mut self, i: U128) -> Void {
+    # A full 128 bits needs no packing: it is folded in at once.
+
+    let lo = U64::from(i)
+    let hi = U64::from(i >> 64_u32)
+    self.accumulator = folded_multiply(lo ^ self.accumulator, hi ^ self.seeds[0_uz]@)
+  }
+
+  !always_inline
+  fun write_usize(&mut self, i: USize) -> Void {
+    # Packed at the target's own width, as foldhash does: 32 bits on a 32-bit
+    # target, so a USize key costs no more there than a U32.
+
+    self.write_num(U128::from(i), U8::from(std::mem::ops::size_of[USize]() * 8_uz))
+  }
+
+  !always_inline
+  fun write_str(&mut self, s: &StrView) -> Void {
+    # `write` already mixes in the length, so no end byte is needed.
+
+    self.write(s.view_ref())
+  }
+}
+
+!public
+!versioned(base="1.1.0", new="1.1.0")
+cls RandomState {
+  # The default `BuildHasher` for hash maps and sets: `FastHasher`s seeded from
+  # the operating system's random source, freshly for each `RandomState`, so two
+  # maps (and two runs) hash differently and a precomputed set of colliding keys
+  # does not carry over. Use `FixedState` for hashes that repeat.
+  # @let per_hasher_seed: The starting state of each hasher it builds.
+  # @let shared_seed: The seeds every hasher it builds mixes with.
+
+  per_hasher_seed: U64
+  shared_seed: SharedSeed
+}
+
+sup RandomState ext Copy { }
+
+sup RandomState ext Clone {
+  !versioned(base="1.1.0", new="1.1.0")
+  fun clone(&self) -> Self {
+    # A clone hashes exactly as the original does (same seeds), which a cloned
+    # map relies on: its entries stay in the same slots.
+
+    ret self@
+  }
+}
+
+sup RandomState {
+  !public
+  !inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun new() -> RandomState {
+    # Draws one 64-bit seed from the operating system and expands it into the
+    # per-hasher seed and the six shared seeds. That is one system call per
+    # `RandomState`. If the random source fails (it does not on any supported
+    # target), it falls back to fixed seeds rather than failing. Todo: draw the
+    # shared seed once per process, and a per-map seed from a counter, once S++
+    # has a process-wide once-initialised value; foldhash does this to make
+    # creating a map free.
+    # @ret: The new state.
+
+    let entropy = OsRng::next_u64().unwrap_or(arbitrary3)
+    ret RandomState(
+      per_hasher_seed=folded_multiply(entropy ^ arbitrary1, arbitrary2),
+      shared_seed=SharedSeed::from_u64(entropy))
+  }
+
+  !public
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun build_hasher(&self) -> FastHasher {
+    # A hasher seeded from this state. Every hasher it builds starts the same.
+    # @ret: The new hasher.
+
+    ret FastHasher::with_seed(self.per_hasher_seed, &self.shared_seed)
+  }
+}
+
+sup RandomState ext BuildHasher {
+  !always_inline
+  fun hash_one[T: Hash](&self, value: &T) -> U64 {
+    let mut hasher = self.build_hasher()
+    value.hash(&mut hasher)
+    ret hasher.finish()
+  }
+
+  !always_inline
+  fun is_avalanching(&self) -> Bool {
+    # foldhash ends every hash with a folded 64x64-bit multiply, which mixes
+    # every input bit into both the high and the low half of the result.
+
+    ret true
+  }
+}
+
+!public
+!versioned(base="1.1.0", new="1.1.0")
+cls FixedState {
+  # A `BuildHasher` whose hashes are the same in every map and every run of the
+  # same build: `FastHasher`s seeded from a fixed seed with foldhash's fixed
+  # shared seeds. For tests and reproducible output. Anyone who knows the seed
+  # can find keys that collide, so do not use it for keys an attacker chooses.
+  # @let per_hasher_seed: The starting state of each hasher it builds.
+
+  per_hasher_seed: U64
+}
+
+sup FixedState ext Copy { }
+
+sup FixedState ext Clone {
+  !versioned(base="1.1.0", new="1.1.0")
+  fun clone(&self) -> Self {
+    # A clone hashes exactly as the original does.
+
+    ret self@
+  }
+}
+
+sup FixedState {
+  !public
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun new() -> FixedState {
+    # The fixed state foldhash's `FixedState::default()` gives.
+    # @ret: The new state.
+
+    ret FixedState(per_hasher_seed=arbitrary3)
+  }
+
+  !public
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun with_seed(seed: U64) -> FixedState {
+    # A fixed state from a chosen seed, as foldhash's `FixedState::with_seed`.
+    # @let seed: The seed. Different seeds give unrelated hashes.
+    # @ret: The new state.
+
+    ret FixedState(per_hasher_seed=seed ^ arbitrary3)
+  }
+
+  !public
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun build_hasher(&self) -> FastHasher {
+    # A hasher seeded from this state. Every hasher it builds starts the same.
+    # @ret: The new hasher.
+
+    let shared_seed = SharedSeed::fixed()
+    ret FastHasher::with_seed(self.per_hasher_seed, &shared_seed)
+  }
+}
+
+sup FixedState ext BuildHasher {
+  !always_inline
+  fun hash_one[T: Hash](&self, value: &T) -> U64 {
+    let mut hasher = self.build_hasher()
+    value.hash(&mut hasher)
+    ret hasher.finish()
+  }
+
+  !always_inline
+  fun is_avalanching(&self) -> Bool {
+    # foldhash ends every hash with a folded 64x64-bit multiply, which mixes
+    # every input bit into both the high and the low half of the result.
+
+    ret true
+  }
+}
