@@ -4,6 +4,8 @@ use std::llvm::always_inline
 use std::llvm::inline
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::num::sized_floating_point::SizedFloatingPoint
 use std::num::sized_integer::SizedInteger
@@ -617,8 +619,8 @@ sup [cmp w: U32] SizedIntegerSigned[w] ext Format {
 
 sup [cmp w: U32] SizedIntegerSigned[w] {
   # Parsing a signed integer of any width from text. These are plain methods,
-  # not the `TryFrom` trait: the text is a `&StrView`, and a borrow cannot be
-  # a generic argument (E2), so `TryFrom[&StrView]` cannot be written.
+  # not the `TryFrom` trait: the text is a `&StrView`, and a borrow cannot be a
+  # generic argument (E2), so `TryFrom[&StrView]` cannot be written.
 
   !public
   !versioned(base="1.0.0", new="1.0.0")
@@ -653,5 +655,32 @@ sup [cmp w: U32] SizedIntegerSigned[w] {
       value = case negative { scaled.sub_checked(digit)? } else { scaled.add_checked(digit)? }
     }
     ret Some(val=value)
+  }
+}
+
+sup [cmp w: U32] SizedIntegerSigned[w] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the integer through the hasher's signed writer for its width, which
+    # writes the unsigned integer with the same bits. `S256` goes in as four
+    # `U64`s, lowest first. `w` is known at compile time, so only one arm is
+    # left after folding.
+
+    let value = self@
+    case w of {
+      == 8_u32 { state.write_s8(S8::from(value)) }
+      == 16_u32 { state.write_s16(S16::from(value)) }
+      == 32_u32 { state.write_s32(S32::from(value)) }
+      == 64_u32 { state.write_s64(S64::from(value)) }
+      == 128_u32 { state.write_s128(S128::from(value)) }
+      else {
+        let mut shift = 0_u32
+        loop shift < w {
+          state.write_u64(U64::from(value >> shift))
+          shift += 64_u32
+        }
+      }
+    }
   }
 }
