@@ -28,7 +28,8 @@ _CHAR = re.compile(r"^std::char::Char$")
 _BIGUINT = re.compile(r"^std::bignum::biguint::BigUInt$")
 _BIGINT = re.compile(r"^std::bignum::bigint::BigInt$")
 _DURATION = re.compile(r"^std::time::duration::Duration$")
-_TIME_POINT = re.compile(r"^std::time::time_point::TimePoint$")
+_TIME_POINT = re.compile(r"^std::time::clock::Time\[std::time::clock::Realtime\]$")
+_INSTANT = re.compile(r"^std::time::clock::Time\[std::time::clock::Monotonic\]$")
 _PATH = re.compile(r"^std::fs::path::Path$")
 _MAX_LIMBS = 256
 _OWNER = re.compile(r"^std::(single::Single|rc::rc::Rc|rc::weak::Weak|threading::arc::Arc|threading::weak::Weak"
@@ -416,6 +417,11 @@ def _std_printer(value: gdb.Value) -> Printer | None:
     if _TIME_POINT.match(name):
         duration = value["duration"]
         return TextPrinter("TimePoint", _time_point_text(int(duration["seconds"]), int(duration["nanoseconds"])))
+    if _INSTANT.match(name):
+        # A monotonic reading has no date: show it as the time since the clock's start.
+        duration = value["duration"]
+        text = _duration_text(int(duration["seconds"]), int(duration["nanoseconds"]))
+        return TextPrinter("Instant", f"{text} on the monotonic clock")
     if _PATH.match(name):
         inner = value["inner"]["bytes"]
         return TextPrinter("Path", StrPrinter(inner["buffer"]["pointer"], inner["length"]).to_string())

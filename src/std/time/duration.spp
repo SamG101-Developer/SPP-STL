@@ -1,13 +1,16 @@
 use std::annotations::versioned
 use std::ops::add::Add
 use std::ops::div::Div
+use std::ops::eq::Eq
 use std::ops::mul::Mul
+use std::ops::ord::Ord
 use std::ops::sub::Sub
 use std::serial::archive::Archive
 use std::serial::archive::AutoSerial
 use std::serial::archive::SerialErr
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls Duration {
   # The `duration` type represents a span of time, typically used for measuring
@@ -33,8 +36,6 @@ sup Duration ext AutoSerial {
     ret ar.transfer(&mut self.seconds, &mut self.nanoseconds)
   }
 }
-
-sup Duration ext Copy { }
 
 sup Duration {
   #
@@ -101,7 +102,7 @@ sup Duration {
   !versioned(base="0.9.0", new="0.9.0")
   fun from_secs(seconds: U64) -> Duration {
     # The `from_secs` method creates a `Duration` instance from a given number
-    # of seconds. No addtional calculation is needed since the input is already
+    # of seconds. No additional calculation is needed since the input is already
     # in seconds, so the `nanoseconds` field is set to zero..
     # @let seconds:
     # @ret: A `Duration` instance representing the specified number of seconds.
@@ -238,6 +239,27 @@ sup Duration {
     #   `true` if both seconds and nanoseconds are zero, and `false` otherwise.
 
     ret self.seconds == 0_u64 and self.nanoseconds == 0_u64
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun floor_to(&self, unit: Duration) -> Duration {
+    # The `floor_to` method rounds this duration down to a whole number of
+    # `unit`s, such as a Unix time down to the minute. A duration that is
+    # already a multiple of `unit` is unchanged. The process aborts if `unit` is
+    # zero, as it does for an integer division by zero.
+    # @let unit: The step to round down to a multiple of. It may have a
+    #   fractional second.
+    # @ret: The largest multiple of `unit` that is not above this duration.
+
+    # In nanoseconds, which can pass the range of a U64 for a long duration, so
+    # in a U128; the result is at most this duration, so it fits back.
+    let step = U128::from(unit.seconds) * 1000000000_u128 + U128::from(unit.nanoseconds)
+    case step == 0_u128 { std::abort::abort("Duration::floor_to: the unit is zero") }
+    let total = U128::from(self.seconds) * 1000000000_u128 + U128::from(self.nanoseconds)
+    let floored = total - total % step
+    ret Duration(
+      seconds=U64::from(floored / 1000000000_u128), nanoseconds=U64::from(floored % 1000000000_u128))
   }
 
   !public
@@ -384,5 +406,21 @@ sup Duration ext Mul[Rhs=U32] {
 sup Duration ext Div[Rhs=U32] {
   fun div(self, that: U32) -> Self {
     ret self.div_checked(that).expect("Duration division overflow or division by zero")
+  }
+}
+
+sup Duration ext Eq {
+  fun eq(&self, that: &Self) -> Bool {
+    ret self.ord(that) == 0_s32
+  }
+}
+
+sup Duration ext Ord {
+  fun ord(&self, that: &Self) -> S32 {
+    # The nanoseconds are always below one second, so the whole seconds decide
+    # unless they are equal.
+    let by_secs = self.seconds.ord(&that.seconds)
+    case by_secs != 0_s32 { ret by_secs }
+    ret self.nanoseconds.ord(&that.nanoseconds)
   }
 }

@@ -19,27 +19,19 @@ use std::ops::bit_xor::BitXor
 use std::ops::eq::Eq
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls Integral { }
 
-sup Integral ext Copy { }
-
 !public
+!extends[Copy, Integral]()
 !versioned(base="0.9.0", new="0.9.0")
 cls Bool {
-  # The `Bool` type represents a boolean value, which can be either `true` or
-  # `false`. It has all the stnadard operations superimposed on it, such as
-  # logical and bitwise operations, as well as conversions from numeric types.
-  # The `Bool` type is a fundamental type in the language and is used for
-  # control flow, conditional expressions, and logical operations. It is a
-  # simple type that can be easily optimized by the compiler, and is mapped to
-  # the llvm `bool` type.
-}
-
-sup Bool ext Copy {
-  # The `Bool` type is `Copy`, as it is a simple type that can be easily copied
-  # by value. This allows for efficient copying and passing of `Bool` values
-  # without the need for heap allocation or reference counting.
+  # The `Bool` type is a boolean value, `true` or `false`, mapped to llvm's
+  # `bool`. It has the logical and bitwise operations superimposed on it, as
+  # well as conversions from the numeric types. It is `Copy`, and `Integral`
+  # like the number types, so it meets constraints that ask for an integral
+  # type, such as `Atom`'s.
 }
 
 sup Bool ext Zero {
@@ -66,13 +58,6 @@ sup Bool ext Zero {
 
     ret self@.not
   }
-}
-
-sup Bool ext Integral {
-  # The `Bool` type is integral, as are the number types, allowing it to be
-  # cosntrained by traits that require integral types, such as the `Atom` type.
-  # There are no additional methods from the `Integral` type; it is more of a
-  # marker trait to indicate that `Bool` is an integral type.
 }
 
 sup Bool ext BitAnd {

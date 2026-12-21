@@ -279,7 +279,7 @@ sup [K: Hash and Eq, V, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] {
     let index = self.claim_slot(hash)
 
     # Store the key/value pair there inside the slot, and return None (ie there
-    # isn't an old value beign replaced).
+    # isn't an old value being replaced).
     self.slots.place_at(index, Pair(key, val))
     ret None
   }
@@ -421,7 +421,7 @@ sup [K: Hash and Eq, V, S: BuildHasher, A: Alloc] HashMap[K, V, S, A] {
       let mut hits = match_tag(self.tags, group, tag)
 
       # If the hits are not 0, then some bits have been set to 1, meaning we
-      # found a match in this group. Prefretch the group from slots for a faster
+      # found a match in this group. Prefetch the group from slots for a faster
       # read when we need it.
       case hits != 0_u32 {
         std::intrinsics::prefetch_read[Pair[K, V], std::intrinsics::locality_high](&slots, group.mul_wrapping(group_width))

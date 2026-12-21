@@ -34,6 +34,7 @@ cls Format {
 }
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls FormatSpec {
   # The `FormatSpec` type is a parsed placeholder spec, `{:spec}`, as described
@@ -97,8 +98,6 @@ sup Format {
     #   formatted.
   }
 }
-
-sup FormatSpec ext Copy { }
 
 sup FormatSpec {
   !public
@@ -190,7 +189,7 @@ sup Formatter {
     let text = inner.into_str()
 
     # Append the newly formatting string into the current string, and drop
-    # the formatted string. Return the overal formatted result.
+    # the formatted string. Return the overall formatted result.
     self.out.append_str(&text)
     ret result
   }
@@ -258,7 +257,7 @@ sup Formatter {
       self.out.append_str(digits)
     }
 
-    # Otherwise, append the didgts and then the right-alignment padding. Any new
+    # Otherwise, append the digits and then the right-alignment padding. Any new
     # characters will come after the " " padding.
     else {
       head.append_str(digits)
@@ -361,7 +360,7 @@ sup Formatter {
     #   a malformed spec.
 
     # Get the length and set the start position to the current tracking position, and
-    # the "i" bump-variable to the currrent position too.
+    # the "i" bump-variable to the current position too.
     let length = self.fmt.len()
     let mut start = self.pos
     let mut i = self.pos
@@ -373,8 +372,8 @@ sup Formatter {
       let byte = byte_at(&self.fmt, i)
       case byte == b'{' or byte == b'}' {
         # Append everything between the chunk start position, and the current i
-        # position. This is either a format string upto "}", or skippable contents
-        # upto "{".
+        # position. This is either a format string up to "}", or skippable contents
+        # up to "{".
         self.out.append_str(self.fmt[start to i])
 
         # A doubled brace is a literal; the second brace starts the next run of
@@ -397,7 +396,7 @@ sup Formatter {
       i += 1_uz
     }
 
-    # Given there was bo spec part to parse, and the chunk from the starting position
+    # Given there was no spec part to parse, and the chunk from the starting position
     # to the end of the string, and return "false" ie nothing parsed.
     self.out.append_str(self.fmt[start to length])
     self.pos = length

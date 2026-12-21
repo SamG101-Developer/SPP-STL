@@ -37,38 +37,24 @@ sup [T] FromIterator[T] {
 }
 
 !public
+!extends[GenOnce[T]]()
 !versioned(base="0.9.0", new="0.9.0")
 cls Indexed[T] {
-  # The `Indexed` class is used for the result of `[index]` indexing operations.
-  # Whilst it currently does not extend add methods beyond what `GenOnce`
-  # provides, it is used for easy extension in the future, and to provide a
-  # clear return type for indexing operations. It is a generator that produces a
-  # single item of type `T`, and then exhausts.
+  # The `Indexed` class is the result of `[index]` indexing operations: a
+  # `GenOnce` that yields a single item of type `T` and then exhausts. It adds
+  # no methods of its own yet, but gives indexing a clear return type that can
+  # be extended later.
   # @type T:
 }
 
-sup [T] Indexed[T] ext GenOnce[T] {
-  # In order to make the `Indexed` type work with corotines, it needs to extend
-  # the generator type `GenOnce`, so that it can be used as a generator that
-  # produces a single item of type `T`. This allows indexing operations to be
-  # seamlessly integrated with the generator system in S++, enabling features
-  # like lazy evaluation and composition with other generators.
-}
-
 !public
+!extends[Gen[T]]()
 !versioned(base="0.9.0", new="0.9.0")
 cls Iterator[T] {
-  # The base iterator class for all S++ iteration. It will extend the `Gen`
-  # type, allowing it to be used seamlessly with coroutines. It contains a
-  # number of methods to manipulate the iterator, or produce values by consuming
-  # it.
+  # The base iterator class for all S++ iteration. It extends `Gen`, so an
+  # iterator is a generator of `T` and works with coroutines, and it holds the
+  # methods that manipulate an iterator or produce values by consuming it.
   # @type T: The element type that the iterator is iterating over.
-}
-
-sup [T] Iterator[T] ext Gen[T] {
-  # In order to make iterators work with corotines, it needs to extend the
-  # geernator type `Gen`, so that it can be used as a generator that produces
-  # items of type `T`.
 }
 
 sup [T] Iterator[T] {

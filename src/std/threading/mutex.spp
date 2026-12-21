@@ -5,7 +5,7 @@ use std::threading::cond_var::CondVar
 use std::threading::cond_var::TimedOut
 use std::threading::thread::ThreadErr
 use std::time::duration::Duration
-use std::time::time_point::TimePoint
+use std::time::instant::Instant
 
 !public !zero_type
 !versioned(base="0.9.0", new="0.9.0")
@@ -71,9 +71,9 @@ sup [T] Mutex[T] {
   }
 
   !public
-  !versioned(base="0.9.0", new="0.9.0")
+  !versioned(base="0.9.0", new="0.11.0")
   fun timed_with_lock[R, F: FunMov[(&mut T,), R]](
-    &self, timeout: Duration, f: F, clock: U32 = 1_u32) -> Res[R, TimedOut or ThreadErr] {
+    &self, timeout: Duration, f: F) -> Res[R, TimedOut or ThreadErr] {
     # As `with_lock`, but giving up once `timeout` has passed without the lock.
     # The deadline elapsing reports `TimedOut` rather than an error, as it is an
     # ordinary outcome of a limited wait.
@@ -81,11 +81,11 @@ sup [T] Mutex[T] {
     # @type F: The function run under the lock.
     # @let timeout: How long to wait for the lock.
     # @let f: Called once with the guarded value, if the lock is taken in time.
-    # @let ?clock: The clock the deadline is measured against.
     # @ret: What `f` returned, `TimedOut`, or the error the lock reported.
 
     let timespec = sppc::CTimespec(sec=timeout.seconds, nsec=timeout.nanoseconds)
-    let err = sppc::pthread_mutex_clocklock(&self.handle, S32::from(clock), &timespec)
+    let err = sppc::pthread_mutex_clocklock(
+      &self.handle, sppc::clock_monotonic, &timespec)
 
     case err != 0 {
       case err == sppc::etimedout { ret Fail(err=TimedOut) }
@@ -148,9 +148,9 @@ sup [T] Mutex[T] {
   }
 
   !public
-  !versioned(base="0.9.0", new="0.9.0")
+  !versioned(base="0.9.0", new="0.11.0")
   fun with_lock_when_timeout[R, P: FunMut[(&mut T,), Bool], F: FunMov[(&mut T,), R]](
-    &self, cond: &CondVar, timeout: Duration, mut pred: P, f: F, clock: U32 = 1_u32)
+    &self, cond: &CondVar, timeout: Duration, mut pred: P, f: F)
     -> Res[R, TimedOut or ThreadErr] {
     # As `with_lock_when`, but giving up once `timeout` has passed. The deadline
     # is fixed up front and the remaining time recomputed each wait, so spurious
@@ -165,11 +165,12 @@ sup [T] Mutex[T] {
     # @let pred: Asked under the lock; the wait continues while it returns
     #   `false` and time remains.
     # @let f: Called once with the guarded value, if `pred` holds in time.
-    # @let ?clock: The clock the timeout is measured against.
     # @ret: What `f` returned, `TimedOut`, or the error the lock or wait
     #   reported.
 
-    let deadline = TimePoint::now() + timeout
+    # Saturating, so a timeout too long to represent waits as long as it can
+    # rather than aborting.
+    let deadline = Instant::now().add_saturating(timeout)
     let err = sppc::pthread_mutex_lock(&self.handle)
     case err != 0 {
       ret Fail(err=ThreadErr::from_errno(err))
@@ -177,14 +178,14 @@ sup [T] Mutex[T] {
 
     let mut cell = self.val.pointer
     loop pred(&mut cell).not {
-      let remaining = deadline.duration_since_saturating(TimePoint::now())
+      let remaining = deadline.duration_since_saturating(Instant::now())
       case remaining.is_zero() {
         self.release()
         ret Fail(err=TimedOut)
       }
       let timespec = sppc::CTimespec(sec=remaining.seconds, nsec=remaining.nanoseconds)
       let werr = sppc::pthread_cond_clockwait(
-        &cond.handle, &self.handle, S32::from(clock), &timespec)
+        &cond.handle, &self.handle, sppc::clock_monotonic, &timespec)
 
       case werr != 0 and werr != sppc::etimedout {
         self.release()

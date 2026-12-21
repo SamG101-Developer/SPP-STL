@@ -1,0 +1,230 @@
+use std::annotations::versioned
+use std::ops::add::Add
+use std::ops::eq::Eq
+use std::ops::ord::Ord
+use std::ops::sub::Sub
+use std::time::duration::Duration
+
+!package
+cls Clock {
+  # A clock a `Time` can be read from: one of the marker types below. It is
+  # package-private, so a dependent can name the clocks std offers but not
+  # define one, and no public signature carries an sppc clock id.
+}
+
+sup Clock {
+  !package
+  !abstract_method
+  fun id() -> S32 {
+    # The sppc clock id the clock is read from.
+    # @ret: The id passed to `sppc::clock_gettime` and
+    #   `sppc::clock_nanosleep`.
+  }
+}
+
+!public !zero_type
+!versioned(base="0.11.0", new="0.11.0")
+cls Realtime {
+  # The wall clock (`CLOCK_REALTIME`): the system's date and time, counted
+  # from the Unix epoch. It can be set, so it can jump forwards or backwards
+  # between two readings. `std::time::time_point::TimePoint` is a time on it.
+}
+
+sup Realtime ext Clock {
+  fun id() -> S32 {
+    ret sppc::clock_realtime
+  }
+}
+
+!public !zero_type
+!versioned(base="0.11.0", new="0.11.0")
+cls Monotonic {
+  # The monotonic clock (`CLOCK_MONOTONIC`): it only moves forwards, at a
+  # steady rate, from an unspecified starting point such as the machine's
+  # boot, and setting the system time does not affect it.
+  # `std::time::instant::Instant` is a time on it.
+}
+
+sup Monotonic ext Clock {
+  fun id() -> S32 {
+    ret sppc::clock_monotonic
+  }
+}
+
+!public
+!extends[Copy]()
+!versioned(base="0.11.0", new="0.11.0")
+cls Time[C: Clock] {
+  # The `Time` class represents a reading of the clock `C`, measured as the
+  # seconds and nanoseconds since that clock's starting point. The methods
+  # every clock shares are written once here; one clock's own methods are in a
+  # block for that clock alone, such as the Unix-time methods of
+  # `std::time::time_point::TimePoint` (`Time[Realtime]`). Times on different
+  # clocks are different types, so one cannot be compared with, subtracted
+  # from or passed in place of the other.
+  # @type C: The clock the time was read from: `Realtime` or `Monotonic`.
+  # @let duration: The time from the clock's starting point to this reading.
+
+  !package duration: Duration
+}
+
+sup [C: Clock] Time[C] {
+  #
+
+  !public
+  !versioned(base="0.9.0", new="0.11.0")
+  fun now() -> Time[C] {
+    # The `now` method reads the clock `C`. On `Monotonic`, two readings in a
+    # row never go backwards; on `Realtime` they can, if the system time is set
+    # between them.
+    # @ret: The current reading of the clock.
+
+    let mut time_now = sppc::CTimespec()
+    let err = sppc::clock_gettime(C::id(), &mut time_now)
+    case err != 0 { std::abort::abort("Failed to read the clock") }
+    ret Time[C](duration=Duration(seconds=time_now.sec, nanoseconds=time_now.nsec))
+  }
+
+  !public
+  !versioned(base="0.9.0", new="0.11.0")
+  fun duration_since(&self, earlier: Time[C]) -> Duration {
+    # The `duration_since` method calculates the duration between this time
+    # and an earlier one on the same clock. It aborts the process when
+    # `earlier` is in fact later, so it is only for two times known to be in
+    # order. Never use it on a time received from outside the process, such as
+    # a peer's timestamp, which can be later than the local clock by any
+    # amount: use `duration_since_checked` for those.
+    # @let earlier: The earlier time to compare against.
+    # @ret: A `Duration` representing the time elapsed between the earlier
+    #   time and this one.
+
+    case self.duration_since_checked(earlier) is Some(val) { ret val }
+    std::abort::abort("Time::duration_since: the time given is later than this one")
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun duration_since_checked(&self, earlier: Time[C]) -> Opt[Duration] {
+    # The `duration_since_checked` method calculates the duration between this
+    # time and an earlier one, like `duration_since`, but gives `None` instead
+    # of aborting when `earlier` is later. Unlike `duration_since_saturating`,
+    # this tells a later `earlier` apart from an equal one, which gives `Some`
+    # of a zero duration.
+    # @let earlier: The time expected to be earlier than this one.
+    # @ret: The time elapsed from `earlier` to this time, or `None` if
+    #   `earlier` is later than this time.
+
+    ret self.duration.sub_checked(earlier.duration)
+  }
+
+  !public
+  !versioned(base="0.9.0", new="0.11.0")
+  fun duration_since_saturating(&self, earlier: Time[C]) -> Duration {
+    # The `duration_since_saturating` method calculates the duration between
+    # this time and an earlier one, giving zero when `earlier` is later. This
+    # suits a deadline: the time left until it is zero once it has passed.
+    # @let earlier: The time expected to be earlier than this one.
+    # @ret: The time elapsed from `earlier` to this time, or zero if `earlier`
+    #   is later than this time.
+
+    ret self.duration.sub_saturating(earlier.duration)
+  }
+
+  !public
+  !versioned(base="0.9.0", new="0.11.0")
+  fun elapsed(&self) -> Duration {
+    # The `elapsed` method calculates the time that has passed on the clock
+    # since this time. It is zero for a time not yet in the past, as a
+    # `Realtime` one can be after the system time is set back; use
+    # `elapsed_checked` to tell that apart from no time passing.
+    # @ret: The time from this time to now, or zero if this time is later than
+    #   now.
+
+    ret Time[C]::now().duration_since_saturating(self@)
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun elapsed_checked(&self) -> Opt[Duration] {
+    # The `elapsed_checked` method calculates the time that has passed on the
+    # clock since this time, giving `None` if this time is later than now.
+    # @ret: The time from this time to now, or `None` if this time is later
+    #   than now.
+
+    ret Time[C]::now().duration_since_checked(self@)
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun add_checked(self, that: Duration) -> Opt[Time[C]] {
+    # The `add_checked` method adds a `Duration` to this time, giving `None`
+    # instead of aborting when the result cannot be represented. Use it where
+    # the duration comes from outside the process.
+    # @let that: The `Duration` to add to this time.
+    # @ret: The time that is `that` after this one, or `None` if it overflows.
+
+    ret Some(val=Time[C](duration=self.duration.add_checked(that)?))
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun add_saturating(self, that: Duration) -> Time[C] {
+    # The `add_saturating` method adds a `Duration` to this time, giving the
+    # latest representable time when the result would overflow. This suits a
+    # deadline from a timeout that may be "forever".
+    # @let that: The `Duration` to add to this time.
+    # @ret: The time that is `that` after this one, or the latest
+    #   representable time.
+
+    ret Time[C](duration=self.duration.add_saturating(that))
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun sub_checked(self, that: Duration) -> Opt[Time[C]] {
+    # The `sub_checked` method subtracts a `Duration` from this time, giving
+    # `None` instead of aborting when the result would be before the clock's
+    # starting point. Use it where the duration comes from outside the
+    # process.
+    # @let that: The `Duration` to subtract from this time.
+    # @ret: The time that is `that` before this one, or `None` if it would be
+    #   before the clock's starting point.
+
+    ret Some(val=Time[C](duration=self.duration.sub_checked(that)?))
+  }
+}
+
+sup [C: Clock] Time[C] ext Add[Duration] {
+  fun add(self, that: Duration) -> Self {
+    # The `add` method adds a `Duration` to this time, aborting if the result
+    # overflows. Use `add_checked` for a duration from outside the process.
+    # @let that: The `Duration` to add to this time.
+    # @ret: The time that is `that` after this one.
+
+    ret self.add_checked(that).expect("Time addition overflowed")
+  }
+}
+
+sup [C: Clock] Time[C] ext Sub[Duration] {
+  fun sub(self, that: Duration) -> Self {
+    # The `sub` method subtracts a `Duration` from this time, aborting if the
+    # result would be before the clock's starting point. Use `sub_checked` for
+    # a duration from outside the process.
+    # @let that: The `Duration` to subtract from this time.
+    # @ret: The time that is `that` before this one.
+
+    ret self.sub_checked(that).expect("Time subtraction underflowed")
+  }
+}
+
+sup [C: Clock] Time[C] ext Eq {
+  fun eq(&self, that: &Self) -> Bool {
+    ret self.ord(that) == 0_s32
+  }
+}
+
+sup [C: Clock] Time[C] ext Ord {
+  fun ord(&self, that: &Self) -> S32 {
+    ret self.duration.ord(&that.duration)
+  }
+}

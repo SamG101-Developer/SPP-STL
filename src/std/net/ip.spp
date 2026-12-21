@@ -1,22 +1,26 @@
 use std::annotations::versioned
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls IpV4Addr {
   # The `IpV4Addr` class represents an IPv4 address, which consists of four octets (8-bit numbers) separated by dots.
   # Each octet can range from 0 to 255. The class provides methods for creating an IPv4 address from a string,
-  # converting it to a string, and comparing two IPv4 addresses for equality.
+  # converting it to a string, and comparing two IPv4 addresses for equality. Its four bytes are plain data, so it is
+  # `Copy`.
   # @let octets: An array of four unsigned 8-bit integers representing the octets of the IPv4 address.
 
   !package octets: [U8; 4_uz]
 }
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls IpV6Addr {
   # The `IpV6Addr` class represents an IPv6 address, which consists of eight groups of four hexadecimal digits separated
   # by colons. Each group can range from 0000 to FFFF. The class provides methods for creating an IPv6 address from a
-  # string, converting it to a string, and comparing two IPv6 addresses for equality.
+  # string, converting it to a string, and comparing two IPv6 addresses for equality. Its eight segments are plain data,
+  # so it is `Copy`.
   # @let segments: An array of eight unsigned 16-bit integers representing the segments of the IPv6 address.
 
   !package segments: [U16; 8_uz]
@@ -397,13 +401,4 @@ sup IpAddr {
       is IpV6Addr(..) { self.family() }
     }
   }
-}
-
-sup IpV4Addr ext Copy {
-  # An IPv4 address is four bytes of plain data. It owns nothing, and an array of copyable elements is itself copyable,
-  # so duplicating one is duplicating the octets.
-}
-
-sup IpV6Addr ext Copy {
-  # As for `IpV4Addr`: eight 16-bit segments of plain data, owning nothing.
 }

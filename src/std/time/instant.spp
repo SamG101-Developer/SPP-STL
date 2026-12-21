@@ -1,0 +1,15 @@
+use std::annotations::versioned
+use std::time::clock::Monotonic
+use std::time::clock::Time
+
+# An `Instant` is a reading of the monotonic clock, for measuring elapsed time
+# and setting timers. Unlike a `TimePoint`, which reads the wall clock, an
+# `Instant` never jumps when the system time is set, so the time between two of
+# them is always the time that really passed. Its value is measured from an
+# unspecified starting point, such as the boot of the machine, so it means
+# nothing outside the process that read it: an `Instant` cannot be serialized,
+# built from a number or compared with a `TimePoint`. Its methods are on
+# `std::time::clock::Time`, shared with `TimePoint`.
+!public
+!versioned(base="0.11.0", new="0.11.0")
+type Instant = Time[Monotonic]

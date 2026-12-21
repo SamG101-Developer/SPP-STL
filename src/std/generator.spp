@@ -16,7 +16,7 @@ cls Gen[Yield, Send=Void] {
   # @type Send: The type of data sent into the generator. It can be passed as an
   #   argument into the `.res()` keyword function call, and is forwarded into
   #   the `send` method. The `Send` type must be owned. If `Send=Void`, then the
-  #   `value` parameter is non-existant.
+  #   `value` parameter is non-existent.
 }
 
 !public
@@ -63,6 +63,7 @@ sup [Yield] GenOnce[Yield] {
 }
 
 !public !zero_type
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls GenDone {
   # The `GenDone` class is what resuming a finished generator answers with. It
@@ -70,8 +71,6 @@ cls GenDone {
   # yield an `Opt` and still say when it has finished. A generator's `Yield`
   # type cannot contain it.
 }
-
-sup GenDone ext Copy { }
 
 !public
 cls Generated[Yield] {

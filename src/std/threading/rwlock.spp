@@ -78,19 +78,19 @@ sup [T] RwLock[T] {
   }
 
   !public
-  !versioned(base="0.9.0", new="0.9.0")
+  !versioned(base="0.9.0", new="0.11.0")
   fun timed_with_read[R, F: FunMov[(&T,), R]](
-    &self, timeout: Duration, f: F, clock: U32 = 1_u32) -> Res[R, TimedOut or ThreadErr] {
+    &self, timeout: Duration, f: F) -> Res[R, TimedOut or ThreadErr] {
     # As `with_read`, but giving up once `timeout` has passed without the hold.
     # @type R: What `f` returns.
     # @type F: The function run under the read hold.
     # @let timeout: How long to wait for the hold.
     # @let f: Called once with the value, if the hold is taken in time.
-    # @let ?clock: The clock the deadline is measured against.
     # @ret: What `f` returned, `TimedOut`, or the error the lock reported.
 
     let timespec = sppc::CTimespec(sec=timeout.seconds, nsec=timeout.nanoseconds)
-    let err = sppc::pthread_rwlock_clockrdlock(&self.handle, S32::from(clock), &timespec)
+    let err = sppc::pthread_rwlock_clockrdlock(
+      &self.handle, sppc::clock_monotonic, &timespec)
 
     case err != 0 {
       case err == sppc::etimedout { ret Fail(err=TimedOut) }
@@ -100,19 +100,19 @@ sup [T] RwLock[T] {
   }
 
   !public
-  !versioned(base="0.9.0", new="0.9.0")
+  !versioned(base="0.9.0", new="0.11.0")
   fun timed_with_write[R, F: FunMov[(&mut T,), R]](
-    &self, timeout: Duration, f: F, clock: U32 = 1_u32) -> Res[R, TimedOut or ThreadErr] {
+    &self, timeout: Duration, f: F) -> Res[R, TimedOut or ThreadErr] {
     # As `with_write`, but giving up once `timeout` has passed without the hold.
     # @type R: What `f` returns.
     # @type F: The function run under the write hold.
     # @let timeout: How long to wait for the hold.
     # @let f: Called once with the value, if the hold is taken in time.
-    # @let ?clock: The clock the deadline is measured against.
     # @ret: What `f` returned, `TimedOut`, or the error the lock reported.
 
     let timespec = sppc::CTimespec(sec=timeout.seconds, nsec=timeout.nanoseconds)
-    let err = sppc::pthread_rwlock_clockwrlock(&self.handle, S32::from(clock), &timespec)
+    let err = sppc::pthread_rwlock_clockwrlock(
+      &self.handle, sppc::clock_monotonic, &timespec)
 
     case err != 0 {
       case err == sppc::etimedout { ret Fail(err=TimedOut) }

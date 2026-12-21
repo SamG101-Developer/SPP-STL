@@ -5,23 +5,17 @@ use std::ops::add::AddAssign
 use std::ops::ord::Ord
 
 !public
+!extends[Gen[T]]()
 !versioned(base="0.9.0", new="0.9.0")
 cls Range[T: Ord] {
   # The `Range` class is the generator produced when walking between two values
-  # of an orderable type `T`. It holds no fields of its own: like `Iterator`, a
-  # `Range` only ever comes out of a coroutine, and the value handed back is
-  # that coroutine's suspended state rather than a record of the bounds.
-  # Building one with an object initializer would produce a generator with
-  # nothing behind it to resume, which is why the constructors below are
-  # coroutines.
+  # of an orderable type `T`, from `start` up to but not including `end`, by
+  # `step`. It holds no fields of its own: like `Iterator`, a `Range` only ever
+  # comes out of a coroutine, and the value handed back is that coroutine's
+  # suspended state rather than a record of the bounds. Building one with an
+  # object initializer would produce a generator with nothing behind it to
+  # resume, which is why the constructors below are coroutines.
   # @type T: An orderable type that represents the elements in the range.
-}
-
-sup [T: Ord] Range[T] ext Gen[T] {
-  # In order to iterate a range, we need to implement the `Gen` interface for
-  # the `Range` class. This allows us to generate a sequence of values from the
-  # range, starting from the `start` value and ending before the `end` value,
-  # incrementing by the specified `step` size.
 }
 
 sup [T: Ord and One and Zero and AddAssign and Copy] Range[T] {

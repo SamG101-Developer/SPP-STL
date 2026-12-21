@@ -69,3 +69,156 @@ fun test_adding_zero_leaves_the_instant_alone() -> Void {
   let nothing = std::time::duration::Duration::from_secs(0_u64)
   std::debug::assert((t + nothing).duration_since(t).is_zero(), "adding no time changes nothing")
 }
+!test(group="std/time/time_point")
+fun test_time_points_compare() -> Void {
+  let t = std::time::time_point::TimePoint::now()
+  let later = t + std::time::duration::Duration::from_secs(1_u64)
+  std::debug::assert(t < later, "earlier is less")
+  std::debug::assert(t <= later, "earlier is at most later")
+  std::debug::assert(later > t, "later is more")
+  std::debug::assert(later >= t, "later is at least earlier")
+  std::debug::assert(t == t, "a time equals itself")
+  std::debug::assert(t != later, "a second apart is not equal")
+  std::debug::assert(t.min(later) == t, "the min is the earlier")
+  std::debug::assert(t.max(later) == later, "the max is the later")
+}
+
+!test(group="std/time/time_point")
+fun test_time_points_differing_only_in_nanoseconds_compare() -> Void {
+  let t = std::time::time_point::TimePoint::now()
+  let next = t + std::time::duration::Duration::from_nanos(1_u64)
+  std::debug::assert(t < next, "a nanosecond earlier is less")
+  std::debug::assert(next > t, "a nanosecond later is more")
+  std::debug::assert(t != next, "a nanosecond apart is not equal")
+}
+
+!test(group="std/time/time_point")
+fun test_duration_since_checked_is_none_for_a_later_time() -> Void {
+  # A time from outside (a peer's timestamp) may be later than now; the checked form answers None rather than aborting.
+  let t = std::time::time_point::TimePoint::now()
+  let later = t + std::time::duration::Duration::from_secs(1_u64)
+  case t.duration_since_checked(later) of {
+    is Some(val) { std::debug::assert(false, "a later time has no forward span") }
+    is None() { }
+  }
+}
+
+!test(group="std/time/time_point")
+fun test_duration_since_checked_gives_the_span_for_an_earlier_time() -> Void {
+  let t = std::time::time_point::TimePoint::now()
+  let d = std::time::duration::Duration::from_millis(1500_u64)
+  case (t + d).duration_since_checked(t) of {
+    is Some(val) { std::debug::assert(val == d, "the span is the duration added") }
+    is None() { std::debug::assert(false, "an earlier time has a span") }
+  }
+}
+
+!test(group="std/time/time_point")
+fun test_duration_since_checked_is_zero_for_an_equal_time() -> Void {
+  # Unlike the saturating form, equal and later are told apart: equal is Some(zero).
+  let t = std::time::time_point::TimePoint::now()
+  case t.duration_since_checked(t) of {
+    is Some(val) { std::debug::assert(val.is_zero(), "no time between a time and itself") }
+    is None() { std::debug::assert(false, "an equal time has a zero span") }
+  }
+}
+
+!test(group="std/time/time_point")
+fun test_add_checked_is_none_on_overflow() -> Void {
+  let t = std::time::time_point::TimePoint::now()
+  let huge = std::time::duration::Duration::from_secs(18446744073709551615_u64)
+  case t.add_checked(huge) of {
+    is Some(val) { std::debug::assert(false, "adding the largest duration to now overflows") }
+    is None() { }
+  }
+}
+
+!test(group="std/time/time_point")
+fun test_sub_checked_is_none_before_the_epoch() -> Void {
+  let t = std::time::time_point::TimePoint::now()
+  let huge = std::time::duration::Duration::from_secs(18446744073709551615_u64)
+  case t.sub_checked(huge) of {
+    is Some(val) { std::debug::assert(false, "the largest duration before now is before the epoch") }
+    is None() { }
+  }
+}
+
+!test(group="std/time/time_point")
+fun test_checked_add_and_sub_agree_with_the_operators() -> Void {
+  let t = std::time::time_point::TimePoint::now()
+  let d = std::time::duration::Duration::from_secs(3_u64)
+  case t.add_checked(d) of {
+    is Some(val) { std::debug::assert(val == t + d, "checked add matches +") }
+    is None() { std::debug::assert(false, "a small add does not overflow") }
+  }
+  case t.sub_checked(d) of {
+    is Some(val) { std::debug::assert(val == t - d, "checked sub matches -") }
+    is None() { std::debug::assert(false, "a small sub does not underflow") }
+  }
+}
+
+!test(group="std/time/time_point")
+fun test_from_unix_undoes_since_epoch() -> Void {
+  let t = std::time::time_point::TimePoint::now()
+  std::debug::assert(std::time::time_point::TimePoint::from_unix(t.since_epoch()) == t, "a round trip keeps the time")
+}
+
+!test(group="std/time/time_point")
+fun test_since_epoch_undoes_from_unix() -> Void {
+  let d = std::time::duration::Duration::from_nanos(1767225600000000123_u64)
+  std::debug::assert(std::time::time_point::TimePoint::from_unix(d).since_epoch() == d, "a round trip keeps the span")
+}
+
+!test(group="std/time/time_point")
+fun test_the_unix_epoch_is_zero_since_the_epoch() -> Void {
+  std::debug::assert(std::time::time_point::TimePoint::unix_epoch().since_epoch().is_zero(), "the epoch is at zero")
+  std::debug::assert(
+    std::time::time_point::TimePoint::unix_epoch() == std::time::time_point::TimePoint::from_unix(
+      std::time::duration::Duration::from_secs(0_u64)),
+    "the epoch is from_unix of zero")
+}
+
+!test(group="std/time/time_point")
+fun test_now_is_after_2026() -> Void {
+  # A sanity check of the clock: 1767225600 is 2026-01-01T00:00:00Z.
+  let secs = std::time::time_point::TimePoint::now().since_epoch().as_secs()
+  std::debug::assert(secs >= 1767225600_u64, "the wall clock reads after 2026-01-01")
+}
+
+!test(group="std/time/time_point")
+fun test_now_is_later_than_the_epoch() -> Void {
+  std::debug::assert(
+    std::time::time_point::TimePoint::now() > std::time::time_point::TimePoint::unix_epoch(), "now is after 1970")
+}
+
+!test(group="std/time/time_point")
+fun test_elapsed_of_a_future_time_is_zero() -> Void {
+  # As when the wall clock is set back: the stored time is later than now, and elapsed saturates rather than aborting.
+  let future = std::time::time_point::TimePoint::now() + std::time::duration::Duration::from_secs(60_u64)
+  std::debug::assert(future.elapsed().is_zero(), "no time has passed since a time still to come")
+}
+
+!test(group="std/time/time_point")
+fun test_elapsed_checked_is_none_for_a_future_time() -> Void {
+  let future = std::time::time_point::TimePoint::now() + std::time::duration::Duration::from_secs(60_u64)
+  case future.elapsed_checked() of {
+    is Some(val) { std::debug::assert(false, "a future time has not elapsed") }
+    is None() { }
+  }
+}
+
+!test(group="std/time/time_point")
+fun test_elapsed_checked_measures_a_past_time() -> Void {
+  let past = std::time::time_point::TimePoint::now() - std::time::duration::Duration::from_secs(5_u64)
+  case past.elapsed_checked() of {
+    is Some(val) { std::debug::assert(val >= std::time::duration::Duration::from_secs(5_u64), "at least 5 s ago") }
+    is None() { std::debug::assert(false, "a past time has elapsed") }
+  }
+}
+
+!test(group="std/time/time_point")
+fun test_sleep_until_a_time_point_wakes_after_it() -> Void {
+  let target = std::time::time_point::TimePoint::now() + std::time::duration::Duration::from_millis(20_u64)
+  std::time::time::sleep_until(target)
+  std::debug::assert(std::time::time_point::TimePoint::now() >= target, "woke at or after the target time")
+}
