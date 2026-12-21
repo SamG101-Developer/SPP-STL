@@ -514,24 +514,31 @@ sup [A: Alloc] Str[A] ext FwdRef[StrView] {
 }
 
 sup [A: Alloc] Str[A] ext Eq {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="1.0.0", new="1.1.0")
   fun eq(&self, that: &Self) -> Bool {
     # Two strings are equal when their bytes are. `==` between two `Str`s worked
     # before through `FwdRef[StrView]`, but a forwarded method does not make
     # `Str` an `Eq`, so containers bounded `T: Eq` (`Vec[Str]`, `Arr[Str, n]`)
-    # had no `==` without this.
+    # had no `==` without this. Compared as views (the lengths, then one
+    # `mem_cmp`), not through `bytes`: `Vec[T]`'s `Eq` checks byte by byte with
+    # a bounds check each, about 5x slower on a 23-byte key, which every
+    # `HashMap` lookup that finds a `Str` key pays.
     # @let that: The other string.
     # @ret: Whether the two hold the same bytes.
 
-    ret self.bytes == that.bytes
+    let view = StrView(pointer=self.bytes.buffer.ptr(), length=self.bytes.length)
+    let other = StrView(pointer=that.bytes.buffer.ptr(), length=that.bytes.length)
+    ret view.eq(&other)
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="1.0.0", new="1.1.0")
   fun ne(&self, that: &Self) -> Bool {
     # @let that: The other string.
     # @ret: Whether the two hold different bytes.
 
-    ret self.bytes != that.bytes
+    let view = StrView(pointer=self.bytes.buffer.ptr(), length=self.bytes.length)
+    let other = StrView(pointer=that.bytes.buffer.ptr(), length=that.bytes.length)
+    ret view.ne(&other)
   }
 }
 
@@ -557,6 +564,24 @@ sup [A: Alloc] Str[A] ext Eq[StrView] {
   }
 }
 
+sup [A: Alloc] StrView ext Eq[Str[A]] {
+  # The mirror of `Str`'s `Eq[StrView]`, so a view can be compared with an owned
+  # string from its own side. A `HashMap` with `Str` keys finds a key by a
+  # `&StrView` through this (`get_ref[Q: Hash and Eq[K]]`).
+
+  !versioned(base="1.1.0", new="1.1.0")
+  fun eq(&self, that: &Str[A]) -> Bool {
+    let view = StrView(pointer=that.bytes.buffer.ptr(), length=that.bytes.length)
+    ret self.eq(&view)
+  }
+
+  !versioned(base="1.1.0", new="1.1.0")
+  fun ne(&self, that: &Str[A]) -> Bool {
+    let view = StrView(pointer=that.bytes.buffer.ptr(), length=that.bytes.length)
+    ret self.ne(&view)
+  }
+}
+
 sup [A: Alloc and Clone] Str[A] ext Clone {
   !versioned(base="1.0.0", new="1.0.0")
   fun clone(&self) -> Self {
@@ -565,9 +590,9 @@ sup [A: Alloc and Clone] Str[A] ext Clone {
     # copying the bytes from the current string into it. `self` is only borrowed
     # here, so `self.bytes` (a `Vec[U8, A]`) must actually be cloned rather than
     # moved out - that's also why this impl needs `A: Clone` on top of `Vec`'s
-    # own `A: Alloc and Clone` bound for its `Clone` impl, so the allocator itself
-    # can be duplicated for the new buffer. The allocator used for the new
-    # string will be the same (cloned) allocator as the original string,
+    # own `A: Alloc and Clone` bound for its `Clone` impl, so the allocator
+    # itself can be duplicated for the new buffer. The allocator used for the
+    # new string will be the same (cloned) allocator as the original string,
     # ensuring that memory management is consistent between the two instances.
     # @ret: A new `Str` instance that is a clone of the current instance, with
     #   its own separate internal buffer containing the same string data.
