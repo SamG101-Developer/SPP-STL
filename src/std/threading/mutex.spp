@@ -170,7 +170,7 @@ sup [T] Mutex[T] {
 
     # Saturating, so a timeout too long to represent waits as long as it can
     # rather than aborting.
-    let deadline = Instant(duration=Instant::now().duration.add_saturating(timeout))
+    let deadline = Instant::now().add_saturating(timeout)
     let err = sppc::pthread_mutex_lock(&self.handle)
     case err != 0 {
       ret Fail(err=ThreadErr::from_errno(err))

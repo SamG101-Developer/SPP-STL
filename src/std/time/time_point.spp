@@ -1,72 +1,51 @@
 use std::annotations::versioned
-use std::ops::add::Add
-use std::ops::eq::Eq
-use std::ops::ord::Ord
-use std::ops::sub::Sub
 use std::serial::archive::Archive
 use std::serial::archive::AutoSerial
 use std::serial::archive::SerialErr
+use std::time::clock::Realtime
+use std::time::clock::Time
 use std::time::duration::Duration
 
+# A `TimePoint` is a time on the wall clock: seconds and nanoseconds since the
+# Unix epoch (January 1, 1970). The wall clock can be set, so it can jump
+# forwards or backwards between two readings: use a `TimePoint` for dates and
+# for times exchanged with other machines, and a
+# `std::time::instant::Instant` for timers and for measuring elapsed time. The
+# methods shared with `Instant` are on `std::time::clock::Time`.
 !public
-!extends[Copy]()
-!versioned(base="0.9.0", new="0.9.0")
-cls TimePoint {
-  # The `TimePoint` class represents a specific point in time, measured as
-  # seconds and nanoseconds since the Unix epoch (January 1, 1970), read from
-  # the wall clock. The wall clock can be set, so it can jump forwards or
-  # backwards between two readings: use a `TimePoint` for dates and for times
-  # exchanged with other machines, and a `std::time::instant::Instant` for
-  # timers and for measuring elapsed time.
-  # @let duration: The duration of time represented by this `TimePoint`,
-  #   measured in seconds and nanoseconds.
+!versioned(base="0.9.0", new="0.11.0")
+type TimePoint = Time[Realtime]
 
-  !package duration: Duration
-}
-
-sup TimePoint ext AutoSerial {
+sup Time[Realtime] ext AutoSerial {
   fun serialize(&mut self, ar: &mut Archive) -> Res[Void, SerialErr] {
     ret ar.transfer(&mut self.duration)
   }
 }
 
-sup TimePoint {
-  #
-
-  !public
-  !versioned(base="0.9.0", new="0.11.0")
-  fun now() -> TimePoint {
-    # The `now` method reads the wall clock. Two readings in a row can go
-    # backwards if the system time is set between them; use
-    # `std::time::instant::Instant::now` where that matters.
-    # @ret: The current time, since the Unix epoch.
-
-    let mut time_now = sppc::CTimespec()
-    let err = sppc::clock_gettime(sppc::clock_realtime, &mut time_now)
-    case err != 0 { std::abort::abort("Failed to read the wall clock") }
-    ret TimePoint(duration=Duration(seconds=time_now.sec, nanoseconds=time_now.nsec))
-  }
+sup Time[Realtime] {
+  # The methods only the wall clock has: it alone is counted from a starting
+  # point other processes and machines share, the Unix epoch.
 
   !public
   !versioned(base="0.11.0", new="0.11.0")
-  fun unix_epoch() -> TimePoint {
+  fun unix_epoch() -> Time[Realtime] {
     # The `unix_epoch` method gives the `TimePoint` of the Unix epoch, midnight
     # UTC on January 1, 1970, from which every `TimePoint` is measured.
     # @ret: The `TimePoint` of the Unix epoch.
 
-    ret TimePoint(duration=Duration::from_secs(0_u64))
+    ret Time[Realtime](duration=Duration::from_secs(0_u64))
   }
 
   !public
   !versioned(base="0.11.0", new="0.11.0")
-  fun from_unix(since_epoch: Duration) -> TimePoint {
+  fun from_unix(since_epoch: Duration) -> Time[Realtime] {
     # The `from_unix` method builds a `TimePoint` from the time since the Unix
     # epoch, such as a timestamp received as Unix seconds. It is the inverse of
     # `since_epoch`.
     # @let since_epoch: The time from the Unix epoch to the `TimePoint`.
     # @ret: The `TimePoint` that is `since_epoch` after the Unix epoch.
 
-    ret TimePoint(duration=since_epoch)
+    ret Time[Realtime](duration=since_epoch)
   }
 
   !public
@@ -78,149 +57,5 @@ sup TimePoint {
     # @ret: The time from the Unix epoch to this `TimePoint`.
 
     ret self.duration
-  }
-
-  !public
-  !versioned(base="0.9.0", new="0.11.0")
-  fun duration_since(&self, earlier: TimePoint) -> Duration {
-    # The `duration_since` method calculates the duration between this
-    # `TimePoint` and an earlier `TimePoint`. It aborts the process when
-    # `earlier` is in fact later than this `TimePoint`, so it is only for two
-    # times known to be in order. Never use it on a time received from outside
-    # the process, such as a peer's timestamp, which can be later than the
-    # local clock by any amount: use `duration_since_checked` for those.
-    # @let earlier: The earlier `TimePoint` to compare against.
-    # @ret: A `Duration` representing the time elapsed between the earlier
-    #   `TimePoint` and this one.
-
-    case self.duration_since_checked(earlier) is Some(val) { ret val }
-    std::abort::abort("TimePoint::duration_since: the time given is later than this one")
-  }
-
-  !public
-  !versioned(base="0.11.0", new="0.11.0")
-  fun duration_since_checked(&self, earlier: TimePoint) -> Opt[Duration] {
-    # The `duration_since_checked` method calculates the duration between this
-    # `TimePoint` and an earlier `TimePoint`, like `duration_since`, but gives
-    # `None` instead of aborting when `earlier` is later. Unlike
-    # `duration_since_saturating`, this tells a later `earlier` apart from an
-    # equal one, which gives `Some` of a zero duration.
-    # @let earlier: The `TimePoint` expected to be earlier than this one.
-    # @ret: The time elapsed from `earlier` to this `TimePoint`, or `None` if
-    #   `earlier` is later than this `TimePoint`.
-
-    ret self.duration.sub_checked(earlier.duration)
-  }
-
-  !public
-  !versioned(base="0.9.0", new="0.9.0")
-  fun duration_since_saturating(&self, earlier: TimePoint) -> Duration {
-    # The `duration_since_saturating` method calculates the duration between
-    # this `TimePoint` and an earlier `TimePoint`, returning a `Duration` that
-    # represents the amount of time that has elapsed between the two points in
-    # time. If the earlier `TimePoint` is actually later than this `TimePoint`,
-    # the method will return a `Duration` of zero, effectively saturating the
-    # result at zero instead of returning a negative duration.
-    # @let earlier: The earlier `TimePoint` to compare against.
-    # @ret: A `Duration` representing the time elapsed between this `TimePoint`
-    #   and the earlier `TimePoint`, or zero if the earlier `TimePoint` is later
-    #   than this one.
-
-    ret self.duration.sub_saturating(earlier.duration)
-  }
-
-  !public
-  !versioned(base="0.9.0", new="0.11.0")
-  fun elapsed(&self) -> Duration {
-    # The `elapsed` method calculates the duration that has elapsed since this
-    # `TimePoint`, by the wall clock. It is zero if this `TimePoint` is not in
-    # the past, as happens when the system time is set back; use
-    # `elapsed_checked` to tell that apart from no time passing.
-    # @ret: The time from this `TimePoint` to now, or zero if this `TimePoint`
-    #   is later than now.
-
-    ret TimePoint::now().duration_since_saturating(self@)
-  }
-
-  !public
-  !versioned(base="0.11.0", new="0.11.0")
-  fun elapsed_checked(&self) -> Opt[Duration] {
-    # The `elapsed_checked` method calculates the duration that has elapsed
-    # since this `TimePoint`, by the wall clock, giving `None` if this
-    # `TimePoint` is later than now.
-    # @ret: The time from this `TimePoint` to now, or `None` if this
-    #   `TimePoint` is later than now.
-
-    ret TimePoint::now().duration_since_checked(self@)
-  }
-
-  !public
-  !versioned(base="0.11.0", new="0.11.0")
-  fun add_checked(self, that: Duration) -> Opt[TimePoint] {
-    # The `add_checked` method adds a `Duration` to this `TimePoint`, giving
-    # `None` instead of aborting when the result cannot be represented. Use it
-    # where the duration comes from outside the process.
-    # @let that: The `Duration` to add to this `TimePoint`.
-    # @ret: The `TimePoint` that is `that` after this one, or `None` if it
-    #   overflows.
-
-    ret Some(val=TimePoint(duration=self.duration.add_checked(that)?))
-  }
-
-  !public
-  !versioned(base="0.11.0", new="0.11.0")
-  fun sub_checked(self, that: Duration) -> Opt[TimePoint] {
-    # The `sub_checked` method subtracts a `Duration` from this `TimePoint`,
-    # giving `None` instead of aborting when the result would be before the
-    # Unix epoch. Use it where the duration comes from outside the process.
-    # @let that: The `Duration` to subtract from this `TimePoint`.
-    # @ret: The `TimePoint` that is `that` before this one, or `None` if it
-    #   would be before the Unix epoch.
-
-    ret Some(val=TimePoint(duration=self.duration.sub_checked(that)?))
-  }
-}
-
-sup TimePoint ext Add[Duration] {
-  fun add(self, that: Duration) -> Self {
-    # The `add` method adds a `Duration` to this `TimePoint`, resulting in a new
-    # `TimePoint` that represents the point in time that is the specified
-    # duration after this `TimePoint`. The method performs checked addition to
-    # ensure that the resulting `TimePoint` does not overflow. If the addition
-    # would overflow, it will panic with an error message indicating that the
-    # addition overflowed.
-    # @let that: The `Duration` to add to this `TimePoint`.
-    # @ret: A new `TimePoint` that represents the point in time that is the
-    #   specified duration after this `TimePoint`.
-
-    ret self.add_checked(that).expect("TimePoint addition overflowed")
-  }
-}
-
-sup TimePoint ext Sub[Duration] {
-  fun sub(self, that: Duration) -> Self {
-    # The `sub` method subtracts a `Duration` from this `TimePoint`, resulting
-    # in a new `TimePoint` that represents the point in time that is the
-    # specified duration before this `TimePoint`. The method performs checked
-    # subtraction to ensure that the resulting `TimePoint` does not underflow.
-    # If the subtraction would underflow, it will panic with an error message
-    # indicating that the subtraction underflowed.
-    # @let that: The `Duration` to subtract from this `TimePoint`.
-    # @ret: A new `TimePoint` that represents the point in time that is the
-    #   specified duration before this `TimePoint`.
-
-    ret self.sub_checked(that).expect("TimePoint subtraction underflowed")
-  }
-}
-
-sup TimePoint ext Eq {
-  fun eq(&self, that: &Self) -> Bool {
-    ret self.ord(that) == 0_s32
-  }
-}
-
-sup TimePoint ext Ord {
-  fun ord(&self, that: &Self) -> S32 {
-    ret self.duration.ord(&that.duration)
   }
 }
