@@ -4,7 +4,7 @@ use std::ops::drop::Drop
 use std::ops::ord::Ord
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls FromIterator[T] {
   # The `FromIterator` trait is used to define how to create a collection from
   # an iterator. It provides a method `from_iter` that takes an iterator and
@@ -17,7 +17,7 @@ cls FromIterator[T] {
 
 sup [T] FromIterator[T] {
   !public !abstract_method
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_iter[G: Gen[T]](iter: G) -> Self {
     # The `from_iter` method is the core of the `FromIterator` trait. It defines
     # how to create a collection of type `Self` from an iterator that produces
@@ -37,7 +37,7 @@ sup [T] FromIterator[T] {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Indexed[T] {
   # The `Indexed` class is used for the result of `[index]` indexing operations.
   # Whilst it currently does not extend add methods beyond what `GenOnce`
@@ -56,7 +56,7 @@ sup [T] Indexed[T] ext GenOnce[T] {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Iterator[T] {
   # The base iterator class for all S++ iteration. It will extend the `Gen`
   # type, allowing it to be used seamlessly with coroutines. It contains a
@@ -80,7 +80,7 @@ sup [T] Iterator[T] {
   # produces items of type `T`.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor concat[G: Gen[T]](self, other: G) -> Iterator[T] {
     # The `concat` method is a coroutine that takes two iterators of the same
     # type `T` and produces a new iterator that yields all the items from the
@@ -102,7 +102,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor enumerate(self) -> Iterator[(USize, T)] {
     # The `enumerate` method is a coroutine that pairs each item with its
     # position, counting from zero, so that enumerating `[a, b, c]` yields
@@ -121,7 +121,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor zip[U, G: Gen[U]](self, mut other: G) -> Iterator[(T, U)] {
     # The `zip` method is a coroutine that walks this iterator and `other` in
     # lockstep, yielding a tuple of one item from each, so that zipping `[1, 2,
@@ -153,7 +153,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor drop(self, count: USize) -> Iterator[T] {
     # The `drop` method is a coroutine that takes an iterator and a count, and
     # produces a new iterator that yields the items from the original iterator
@@ -176,7 +176,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor take(self, count: USize) -> Iterator[T] {
     # The `take` method is a coroutine that takes an iterator and a count, and
     # produces a new iterator that yields only the first `count` items from the
@@ -202,7 +202,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor filter[P: FunMut[(&T,), Bool]](self, mut predicate: P) -> Iterator[T] {
     # The `filter` method is a coroutine that takes an iterator and a predicate
     # function, and produces a new iterator that yields only the items from the
@@ -228,7 +228,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor map[U, F: FunMut[(T,), U]](self, mut f: F) -> Iterator[U] {
     # The `map` method is a coroutine that takes an iterator and a mapping
     # function, and produces a new iterator that yields the results of applying
@@ -253,7 +253,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor slice(self, start: USize, end: USize) -> Iterator[T] {
     # The `slice` method is a coroutine that takes an iterator and two indices,
     # `start` and `end`, and produces a new iterator that yields the items from
@@ -285,7 +285,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor step_by(self, step: USize) -> Iterator[T] {
     # The `step_by` method is a coroutine that takes an iterator and a step
     # size, and produces a new iterator that yields every `step`-th item from
@@ -310,7 +310,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun count(self) -> USize {
     # The `count` method is a function that takes an iterator and returns the
     # number of items produced by the iterator. The iterator will collapse, and
@@ -367,7 +367,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fold_first[F: FunMut[(T, T), T]](self, mut reducer: F) -> Opt[T] {
     # The `fold_first` method folds the iterator like `fold`, but takes its
     # initial value from the iterator itself: the first item is the starting
@@ -399,7 +399,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun all[F: FunMut[(T,), Bool]](self, mut f: F) -> Bool {
     # The `all` method is a function that takes an iterator and a predicate
     # function, and returns `true` if the predicate returns `true` for all items
@@ -429,7 +429,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun any[F: FunMut[(T,), Bool]](self, mut f: F) -> Bool {
     # The `any` method is a function that takes an iterator and a predicate
     # function, and returns `true` if the predicate returns `true` for at least
@@ -459,7 +459,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun find[P: FunMut[(&T,), Bool]](self, mut predicate: P) -> Opt[USize] {
     # The `find` method is a function that takes an iterator and a predicate
     # function, and returns an optional index of the first item produced by the
@@ -498,7 +498,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun for_each[F: FunMut[(T,), Void]](self, mut func: F) -> Void {
     # The `for_each` method is a function that takes an iterator and a function,
     # and applies the function to each item produced by the iterator. The method
@@ -527,7 +527,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun nth(self, n: USize) -> Opt[T] {
     # The `nth` method is a function that takes an iterator and an index `n`,
     # and returns an optional value of the item produced by the iterator at the
@@ -562,7 +562,7 @@ sup [T] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun collect[Collection: FromIterator[T]](self) -> Collection {
     # Collect this iterator into a collection. The `collect` method is a
     # function that takes an iterator and collects all the items produced by the
@@ -582,7 +582,7 @@ sup [T] Iterator[T] {
 
 sup [T: Clone] Iterator[T] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor zip_longest[U: Clone, G: Gen[U]](self, mut other: G, self_default: T, other_default: U) -> Iterator[(T, U)] {
     # The `zip_longest` method is `zip` that runs until both sides are exhausted
     # rather than either: once one side runs out, its place in each tuple is
@@ -625,7 +625,7 @@ sup [T: Clone] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor cycle(self) -> Iterator[T] {
     # The `cycle` method is a coroutine that takes an iterator and produces a
     # new iterator that yields the items from the original iterator in an
@@ -645,7 +645,7 @@ sup [T: Clone] Iterator[T] {
 
 sup [T: Ord] Iterator[T] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun min(self) -> Opt[T] {
     # The smallest item of the iterator, or `None` if it yields nothing. Of
     # equal items, the first is kept. Items are compared with `Ord::min`, so a
@@ -658,7 +658,7 @@ sup [T: Ord] Iterator[T] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun max(self) -> Opt[T] {
     # The largest item of the iterator, or `None` if it yields nothing. Of equal
     # items, the first is kept. Items are compared with `Ord::max`, so a type's

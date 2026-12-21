@@ -25,7 +25,7 @@ use std::ops::fwd::FwdRef
 use std::ops::mul::Mul
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls StrBuilder {
   # Todo: Add loads more here, make Str immutable?
   !private inner: Str
@@ -54,7 +54,7 @@ sup StrBuilder ext Clone {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Str[A: Alloc=GlobalAlloc] {
   # The `Str` type represents a mutable string that can be allocated using a
   # specified allocator. It is designed to be flexible and efficient for various
@@ -75,7 +75,7 @@ cls Str[A: Alloc=GlobalAlloc] {
 
 sup Str {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new() -> Str {
     # The `new` method create a new insteance of the `Str` type on the heap,
     # using the global allocator. This prevents it having to be specified every
@@ -88,7 +88,7 @@ sup Str {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun c_str_view(ptr: NonNull[U8]) -> View[U8] {
     # The bytes of a nul-terminated c string, not counting the terminator. What
     # a c api hands back is a pointer and nothing else, so the length is
@@ -102,7 +102,7 @@ sup Str {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_c_str(ptr: &CRefBytePtr) -> Res[Str, Utf8Err] {
     # Copy a nul-terminated c string into an owned `Str`, from the byte pointer
     # a project outside std holds: get one from a returned pointer with
@@ -121,7 +121,7 @@ sup Str {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_c_str_lossy(ptr: &CRefBytePtr) -> Str {
     # Copy a nul-terminated c string into an owned `Str`, as `from_c_str`, with
     # each invalid UTF-8 sequence replaced by U+FFFD (see `from_utf8_lossy`).
@@ -133,7 +133,7 @@ sup Str {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_with_capacity(cap: USize) -> Str {
     # The `new_with_capacity` method creates a new instance of the `Str` type
     # with a specified initial capacity, using the global allocator. This allows
@@ -150,7 +150,7 @@ sup Str {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_filled(len: USize, element: Char) -> Str {
     # The `new_filled` method creates a new `Str` of `len` copies of a
     # character, using the global allocator. It takes a `Char` rather than a
@@ -168,7 +168,7 @@ sup Str {
 
 sup [A: Alloc] Str[A] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_in(alloc: A = A()) -> Str[A] {
     # The `new_in` method creates a new instance of the `Str` type using a
     # specified allocator. This allows for greater flexibility in memory
@@ -187,7 +187,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_with_capacity_in(cap: USize, alloc: A = A()) -> Str[A] {
     # The `new_with_capacity_in` method creates a new instance of the `Str` type
     # with a specified initial capacity, using a specified allocator. This is
@@ -213,7 +213,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_filled_in(len: USize, element: Char, alloc: A = A()) -> Str[A] {
     # The `new_filled_in` method creates a new `Str` of `len` copies of a
     # character, using the given allocator. It takes a `Char` rather than a
@@ -235,7 +235,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(view: &StrView, alloc: A = A()) -> Self {
     # The `from` method creates a new instance of the `Str` type from a given
     # `StrView`. It takes a byte view of `view` (`view_ref`, which just
@@ -256,7 +256,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_utf8_unchecked(bytes: &View[U8], alloc: A = A()) -> Self {
     # The `from_utf8_unchecked` method creates a new `Str` by copying `bytes`
     # verbatim, without checking that they are valid UTF-8. The caller must have
@@ -277,7 +277,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_utf8(bytes: &View[U8]) -> Res[Self, Utf8Err] {
     # The `from_utf8` method validates that `bytes` is well-formed UTF-8 and, if
     # so, copies it into a new `Str` (`first_utf8_err` is the check).
@@ -294,7 +294,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_utf8_lossy(bytes: &View[U8], alloc: A = A()) -> Self {
     # The `from_utf8_lossy` method copies `bytes` into a new `Str`, with each
     # invalid sequence replaced by U+FFFD, as Rust's `String::from_utf8_lossy`
@@ -326,7 +326,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun append(&mut self, char: Char) -> Void {
     # The `append` method appends a single character to the end of the string.
     # This involves encoding the character into its UTF-8 byte representation
@@ -348,7 +348,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun append_str(&mut self, other: &StrView) -> Void {
     # The `append_str` method appends the contents of another string view to the
     # end of this string. This involves copying the bytes from the provided
@@ -365,7 +365,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun take_last(&mut self) -> Opt[Char] {
     # The `take_last` method removes and returns the last character from the
     # string, if it exists. This is equivalent to a pop operation from a lot of
@@ -387,7 +387,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun cap(&self) -> USize {
     # The `cap` method returns the current capacity of the string, which is the
     # total amount of memory allocated for the string's internal buffer. This is
@@ -403,7 +403,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun capacity_shrink(&mut self) -> Void {
     # The `capacity_shrink` method reduces the capacity of the string's internal
     # buffer to match its current length. This is useful for optimizing memory
@@ -421,7 +421,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun capacity_reserve(&mut self, cap: USize) -> Void {
     # The `capacity_reserve` method ensures that the string's internal buffer
     # has at least the specified capacity. This is useful for optimizing
@@ -444,7 +444,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun add(self, that: &StrView) -> Self {
     # The `add` method concatenates the current string with another string view,
     # creating a new `Str` instance that contains the combined data. `self` is
@@ -465,7 +465,7 @@ sup [A: Alloc] Str[A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun add_assign(&mut self, that: &StrView) -> Void {
     # The `add_assign` method appends the contents of another string view to the
     # current string in place. This involves copying the bytes from the provided
@@ -483,7 +483,7 @@ sup [A: Alloc] Str[A] {
 }
 
 sup [A: Alloc] Str[A] ext FwdMut[StrView] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor fwd_mut(&mut self) -> GenOnce[&mut StrView] {
     # Lets `&mut Str` coalesce to `&mut StrView` for method calls, the same way
     # `Vec::fwd_mut` coalesces to `&mut View[T]`. Builds a `StrView` pointing at
@@ -499,7 +499,7 @@ sup [A: Alloc] Str[A] ext FwdMut[StrView] {
 }
 
 sup [A: Alloc] Str[A] ext FwdRef[StrView] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor fwd_ref(&self) -> GenOnce[&StrView] {
     # Lets `&Str` coalesce to `&StrView` for method calls, the same way
     # `Vec::fwd_ref` coalesces to `&View[T]`. Builds a `StrView` pointing at
@@ -514,7 +514,7 @@ sup [A: Alloc] Str[A] ext FwdRef[StrView] {
 }
 
 sup [A: Alloc] Str[A] ext Eq {
-  !versioned(base="1.0.0", new="1.1.0")
+  !versioned(base="0.9.0", new="0.10.0")
   fun eq(&self, that: &Self) -> Bool {
     # Two strings are equal when their bytes are. `==` between two `Str`s worked
     # before through `FwdRef[StrView]`, but a forwarded method does not make
@@ -528,22 +528,22 @@ sup [A: Alloc] Str[A] ext Eq {
 
     let view = StrView(pointer=self.bytes.buffer.ptr(), length=self.bytes.length)
     let other = StrView(pointer=that.bytes.buffer.ptr(), length=that.bytes.length)
-    ret view.eq(&other)
+    ret view == other
   }
 
-  !versioned(base="1.0.0", new="1.1.0")
+  !versioned(base="0.9.0", new="0.10.0")
   fun ne(&self, that: &Self) -> Bool {
     # @let that: The other string.
     # @ret: Whether the two hold different bytes.
 
     let view = StrView(pointer=self.bytes.buffer.ptr(), length=self.bytes.length)
     let other = StrView(pointer=that.bytes.buffer.ptr(), length=that.bytes.length)
-    ret view.ne(&other)
+    ret view != other
   }
 }
 
 sup [A: Alloc] Str[A] ext Eq[StrView] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun eq(&self, that: &StrView) -> Bool {
     # A `Str` against a view (`text == "abc"`), as `StrView`'s own `eq`. Without
     # this, `Str`'s `Eq` above would take the call and reject the view.
@@ -551,16 +551,16 @@ sup [A: Alloc] Str[A] ext Eq[StrView] {
     # @ret: Whether the string holds the view's bytes.
 
     let view = StrView(pointer=self.bytes.buffer.ptr(), length=self.bytes.length)
-    ret view.eq(that)
+    ret view == that
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ne(&self, that: &StrView) -> Bool {
     # @let that: The view to compare against.
     # @ret: Whether the string's bytes differ from the view's.
 
     let view = StrView(pointer=self.bytes.buffer.ptr(), length=self.bytes.length)
-    ret view.ne(that)
+    ret view != that
   }
 }
 
@@ -569,21 +569,21 @@ sup [A: Alloc] StrView ext Eq[Str[A]] {
   # string from its own side. A `HashMap` with `Str` keys finds a key by a
   # `&StrView` through this (`get_ref[Q: Hash and Eq[K]]`).
 
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun eq(&self, that: &Str[A]) -> Bool {
     let view = StrView(pointer=that.bytes.buffer.ptr(), length=that.bytes.length)
-    ret self.eq(&view)
+    ret self == view
   }
 
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun ne(&self, that: &Str[A]) -> Bool {
     let view = StrView(pointer=that.bytes.buffer.ptr(), length=that.bytes.length)
-    ret self.ne(&view)
+    ret self != view
   }
 }
 
 sup [A: Alloc and Clone] Str[A] ext Clone {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun clone(&self) -> Self {
     # The `clone` method creates a new instance of the `Str` type that is a copy
     # of the current instance. This involves creating a new internal vector and
@@ -602,7 +602,7 @@ sup [A: Alloc and Clone] Str[A] ext Clone {
 }
 
 sup [A: Alloc] Str[A] ext From[Char] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(that: Char) -> Self {
     # The `from` method creates a new instance of the `Str` type from a single
     # character. This involves encoding the character into its UTF-8 byte
@@ -623,7 +623,7 @@ sup [A: Alloc] Str[A] ext From[Char] {
 }
 
 sup [cmp w: U32] Str ext From[SizedIntegerUnsigned[w]] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(mut that: SizedIntegerUnsigned[w]) -> Self {
     # Render an unsigned integer in base ten.
     # @let that: The value to render.
@@ -646,7 +646,7 @@ sup [cmp w: U32] Str ext From[SizedIntegerUnsigned[w]] {
 }
 
 sup [cmp w: U32] Str ext From[SizedIntegerSigned[w]] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(mut that: SizedIntegerSigned[w]) -> Self {
     # Render a signed integer in base ten.
     #
@@ -685,7 +685,7 @@ sup [cmp w: U32] Str ext From[SizedIntegerSigned[w]] {
 }
 
 sup [cmp w: U32] Str ext From[SizedFloatingPoint[w]] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(that: SizedFloatingPoint[w]) -> Self {
     # Render a floating point value in base ten, as an integer part, a point,
     # and `kFracDigits` fractional digits.
@@ -736,7 +736,7 @@ sup [cmp w: U32] Str ext From[SizedFloatingPoint[w]] {
 }
 
 sup [A: Alloc] Str[A] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a string as its text, cut to the precision and padded.
 
@@ -746,7 +746,7 @@ sup [A: Alloc] Str[A] ext Format {
 }
 
 sup [A: Alloc and Clone] Str[A] ext Mul[S32] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun mul(self, that: S32) -> Self {
     # The `mul` method repeats the string `that` times, so `Str::from("ab") * 3`
     # is `"ababab"`. A count of zero or less gives an empty string. Like `add`,
@@ -773,7 +773,7 @@ sup [A: Alloc and Clone] Str[A] ext Mul[S32] {
 }
 
 !package
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun first_utf8_err(bytes: &View[U8]) -> Opt[Utf8Err] {
   # The first sequence in `bytes` that is not well-formed UTF-8, if any.
   # Validation walks the bytes one sequence at a time: the leading byte's range
@@ -855,7 +855,7 @@ fun first_utf8_err(bytes: &View[U8]) -> Opt[Utf8Err] {
 
 sup [A: Alloc] Str[A] ext Hash {
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun hash[H: Hasher](&self, state: &mut H) -> Void {
     # Feed the text through `write_str`, exactly as `StrView` does, so a `Str`
     # key is found by a `&StrView`, whatever the allocator.

@@ -6,71 +6,71 @@ use std::net::ip::IpV6Addr
 use std::ops::drop::Drop
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockAddrInUseErr {
   # The local address is already bound by another socket (`EADDRINUSE`).
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockAddrNotAvailErr {
   # The local address is not one of this machine's (`EADDRNOTAVAIL`).
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockConnRefusedErr {
   # Nothing was listening at the remote address (`ECONNREFUSED`).
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockConnResetErr {
   # The remote end reset or aborted the connection (`ECONNRESET`,
   # `ECONNABORTED`).
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockNotConnectedErr {
   # The call needs a connected socket, and this one is not (`ENOTCONN`).
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockTimedOutErr {
   # The remote end did not answer in time (`ETIMEDOUT`).
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockUnreachableErr {
   # No route to the remote network or host (`ENETUNREACH`,
   # `EHOSTUNREACH`).
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockPermissionErr {
   # The system refused the call, such as a bind to a privileged port, or
   # a broadcast without the broadcast option set (`EACCES`, `EPERM`).
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockWouldBlockErr {
   # A non-blocking socket has nothing ready, or a timeout set on the socket
   # ran out (`EAGAIN`).
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockOtherErr {
   # Any other error the system reported.
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 type SockErr = SockAddrInUseErr
   or SockAddrNotAvailErr
   or SockConnRefusedErr
@@ -110,7 +110,7 @@ sup SockErr {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Socket {
   # The basic socket class. This is the base for all socket types, and contains the common functionality for all
   # sockets.
@@ -122,7 +122,7 @@ cls Socket {
 
 sup Socket {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun close(self) -> Res[Void, SockErr] {
     # The `close` method releases the underlying file descriptor, consuming the socket as it does. Consuming it is what
     # makes closing safe: a closed socket no longer exists, so there is nothing left to close a second time, and a
@@ -142,7 +142,7 @@ sup Socket {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun set_nonblocking(&self, yes: Bool) -> Res[Void, SockErr] {
     # The `set_nonblocking` method sets the socket to non-blocking mode. This means that all operations on the socket
     # will return immediately, even if they would normally block. This is useful for asynchronous programming, as it
@@ -166,7 +166,7 @@ sup Socket {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun nonblocking(&self) -> Res[Bool, SockErr] {
     # The `nonblocking` method checks if the socket is in non-blocking mode. This means that all operations on the
     # socket will return immediately, even if they would normally block. This is useful for asynchronous programming, as
@@ -185,7 +185,7 @@ sup Socket {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun set_ttl(&mut self, ttl: U32) -> Res[Void, SockErr] {
     # The `set_ttl` method sets the time-to-live (TTL) for the socket. This is the maximum number of hops that a packet
     # can take before it is discarded. This is useful for controlling the scope of packets sent from the socket, as it
@@ -202,7 +202,7 @@ sup Socket {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ttl(&self) -> Res[U32, SockErr] {
     # The `ttl` method gets the time-to-live (TTL) for the socket. This is the maximum number of hops that a packet can
     # take before it is discarded. This is useful for controlling the scope of packets sent from the socket, as it can
@@ -219,7 +219,7 @@ sup Socket {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun local_addr(&self) -> Res[SockAddr, SockErr] {
     # The `local_addr` method returns the local address that the socket is bound to. This is used for servers that want
     # to know the address they are listening on, especially if they bound to a wildcard address or an ephemeral port, in
@@ -238,21 +238,21 @@ sup Socket {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockV4Addr {
   !public ip: IpV4Addr
   !public port: U16
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SockV6Addr {
   !public ip: IpV6Addr
   !public port: U16
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 type SockAddr = SockV4Addr or SockV6Addr
 
 sup SockV4Addr ext Copy {
@@ -272,7 +272,7 @@ sup sppc::CSockaddrStorage ext Copy {
 
 sup SockAddr {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ip(&self) -> IpAddr {
     ret case self of {
       is SockV4Addr(ip, ..) { ip }
@@ -281,7 +281,7 @@ sup SockAddr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun port(&self) -> U16 {
     ret case self of {
       is SockV4Addr(.., port) { port }
@@ -290,7 +290,7 @@ sup SockAddr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_storage(storage: &sppc::CSockaddrStorage) -> SockAddr {
     #
     # @let storage:
@@ -324,7 +324,7 @@ sup SockAddr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun storage(&self) -> sppc::CSockaddrStorage {
     #
     # @ret:
@@ -354,7 +354,7 @@ sup Socket ext Drop {
   # at the outcome; anything that wants to know whether the close succeeded should call `close` directly, which is the
   # same operation with the result handed back.
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     let Self(fd) = self
     case fd < 0 { ret }

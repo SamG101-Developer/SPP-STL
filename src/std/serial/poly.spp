@@ -12,7 +12,7 @@ use std::string_view::Utf8Err
 # has no run-time globals, so the list is code, read at each save and load.
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Polymorphic[W] { }
 
 sup [W] Polymorphic[W] {
@@ -22,7 +22,7 @@ sup [W] Polymorphic[W] {
 
   !public
   !abstract_method
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun poly_types() -> Vec[PolyEntry[W]] {
     # The types that may be behind a `dyn W`, each by `PolyEntry[W]::entry[T]`.
     # A value of a type not listed cannot be saved; a name not listed cannot be
@@ -32,7 +32,7 @@ sup [W] Polymorphic[W] {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls PolyEntry[W] {
   # One type in a base's list: the name written ahead of its bytes, and how to
   # recognise, save and load a value of it behind a `dyn W`.
@@ -44,7 +44,7 @@ cls PolyEntry[W] {
 
 sup [W] PolyEntry[W] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun entry[T: W and Serializer](name: Str) -> Self {
     # The entry for `T` under `name`: a value behind a `dyn W` that is exactly a
     # `T` is saved as one, and `name`'s bytes are loaded as one.

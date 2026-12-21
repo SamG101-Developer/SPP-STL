@@ -16,7 +16,7 @@ use std::ops::idx::IndexMut
 use std::ops::idx::IndexRef
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls RawBuf[T, A: Alloc=GlobalAlloc] {
   # The `RawBuf` type is a low level container for contiguous elements in
   # memory. It is capacity aware, but not length aware. It is used as the
@@ -36,13 +36,13 @@ cls RawBuf[T, A: Alloc=GlobalAlloc] {
 
 sup [T] RawBuf[T, GlobalAlloc] {
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_with_capacity(cap: USize) -> Self {
     ret Self::new_with_capacity_in(cap, GlobalAlloc)
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_with_capacity_zeroed(cap: USize) -> Self {
     ret Self::new_with_capacity_zeroed_in(cap, GlobalAlloc)
   }
@@ -53,7 +53,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
   type Allocator = A
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_with_capacity_in(cap: USize, alloc: A) -> Self {
     # A capacity that occupies no bytes (a zero-sized `T`, or `cap == 0`) needs
     # no allocation; the buffer holds a dangling sentinel instead. This is why
@@ -67,7 +67,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_with_capacity_zeroed_in(cap: USize, alloc: A) -> Self {
     # As `new_with_capacity_in`, but zeroed. A storage-free capacity still needs
     # no allocation - a zero-byte block is trivially already zeroed - so it uses
@@ -81,19 +81,19 @@ sup [T, A: Alloc] RawBuf[T, A] {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun cap(&self) -> USize {
     ret self.capacity
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ptr(&self) -> NonNull[T] {
     ret self.pointer
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_storage_free(cap: USize) -> Bool {
     # A buffer of `cap` elements of `T` occupies no bytes - and so needs no real
     # allocation - when `T` is zero-sized or `cap` is zero. In that case the
@@ -108,7 +108,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_capacity_grow_to(&mut self, new_cap: USize) -> Res[Void, AllocErr] {
     # The `try_capacity_grow_to` method attempts to grow the buffer to the new
     # capacity. The new capacity must be larger than the current capacity, and
@@ -145,7 +145,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_capacity_shrink_to(&mut self, new_cap: USize) -> Res[Void, AllocErr] {
     # The `try_capacity_shrink_to` method attempts to shrink the buffer to the
     # new capacity. The new capacity must be smaller than the current capacity,
@@ -180,7 +180,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_capacity_reserve(&mut self, len: USize, additional: USize)
     -> Res[Void, AllocErr] {
     # Make room for at least `additional` more elements after the first `len`,
@@ -200,7 +200,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
 
   !cold
   !package !no_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_capacity_grow_amortised(&mut self, len: USize, additional: USize)
     -> Res[Void, AllocErr] {
     # Grow the buffer to hold `len + additional` elements, or twice its capacity
@@ -217,7 +217,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_capacity_reserve_exact(&mut self, len: USize, additional: USize)
     -> Res[Void, AllocErr] {
     #
@@ -233,7 +233,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
   }
 
   !package
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun allocate_spare(&self, cap: USize) -> NonNull[T] {
     # Storage for `cap` elements from this buffer's own allocator, not yet part
     # of the buffer. It is for a container that moves its elements to new
@@ -249,7 +249,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
   }
 
   !package
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun adopt(&mut self, pointer: NonNull[T], cap: USize) -> Void {
     # Frees the current storage and takes `pointer` as the buffer's storage
     # instead. The current elements are not touched: every one must already
@@ -267,7 +267,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
 
   !package
   !always_inline
-  !versioned(base="1.0.0", new="1.1.0")
+  !versioned(base="0.9.0", new="0.10.0")
   fun take_at(&mut self, index: USize) -> Opt[T] {
     # Takes the element at the specified index, returning `Some(element)` for an
     # index within the capacity, or `None` for one past it. The buffer keeps no
@@ -285,7 +285,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
 
   !package
   !always_inline
-  !versioned(base="1.0.0", new="1.1.0")
+  !versioned(base="0.9.0", new="0.10.0")
   fun place_at(&mut self, index: USize, element: T) -> Void {
     # Places the element at the specified index, overwriting any existing
     # element at that index. The slot at the index is considered initialized
@@ -300,7 +300,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
 
   !package
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   cor index_ref_unchecked(&self, index: USize) -> GenOnce[&T] {
     # Borrows the element at `index`, checking nothing. The `[]` operator checks
     # the index against the capacity, but that is not the real precondition:
@@ -318,7 +318,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
 
   !package
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   cor index_mut_unchecked(&mut self, index: USize) -> GenOnce[&mut T] {
     # Mutably borrows the element at `index`, checking nothing, as
     # `index_ref_unchecked`.
@@ -331,7 +331,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
 
   !package
   !intrinsic(name="std.mem.raw_buf.RawBuf.shift")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun shift(&mut self, from: USize, upto: USize, count: USize) -> Void {
     # Moves `count` elements starting at index `from` to starting at index `to`.
     # Handles overlapping regions correctly (behaves like memmove). Used by Vec
@@ -343,7 +343,7 @@ sup [T, A: Alloc] RawBuf[T, A] {
 
   !package
   !always_inline
-  !versioned(base="1.0.0", new="1.1.0")
+  !versioned(base="0.9.0", new="0.10.0")
   fun clear_range(&mut self, start: USize, count: USize) -> Void {
     # Runs the destructor of each element in the range `[start, start + count)`
     # in place, leaving those slots uninitialized. This is the bulk, in-place
@@ -366,18 +366,18 @@ sup [T, A: Alloc] RawBuf[T, A] {
 
 sup [T, A: Alloc] RawBuf[T, A] ext IndexMut[T, USize] {
   !intrinsic(name="std.mem.raw_buf.RawBuf.index_mut")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor index_mut(&mut self, index: USize) -> Indexed[&mut T] { }
 }
 
 sup [T, A: Alloc] RawBuf[T, A] ext IndexRef[T, USize] {
   !intrinsic(name="std.mem.raw_buf.RawBuf.index_ref")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor index_ref(&self, index: USize) -> Indexed[&T] { }
 }
 
 sup [T, A: Alloc] RawBuf[T, A] ext Drop {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # The `del` function frees the buffer's memory when the `RawBuf` is dropped.
     # It returns the current allocation to the allocator sized for the current

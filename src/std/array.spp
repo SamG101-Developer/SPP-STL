@@ -27,7 +27,7 @@ use std::ops::iter::RevIterMut
 use std::ops::iter::RevIterRef
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Arr[T, cmp n: USize] {
   # A fixed size, inline array of element type T. The length is a compiletime
   # constant, so storage lives on the stack with no heap allocations, and
@@ -76,7 +76,7 @@ sup [T: One, cmp n: USize] Arr[T, n] ext One {
 sup [T: Copy, cmp n: USize] Arr[T, n] {
   !private
   !intrinsic(name="std.array.Arr.new")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new() -> Self {
     # An array whose elements are not initialised (LLVM `undef`, which an
     # optimised build may read as a different value at each use), for
@@ -86,13 +86,13 @@ sup [T: Copy, cmp n: USize] Arr[T, n] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fill(&mut self, val: T) -> Void {
     loop i in Range::between(0_uz, n) { self[mut i]@ = val }
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_filled(val: T) -> Self {
     let mut arr = Self::new()
     arr.fill(val)
@@ -103,7 +103,7 @@ sup [T: Copy, cmp n: USize] Arr[T, n] {
 sup [T: Copy, cmp n: USize] Arr[T, n] ext Copy { }
 
 sup [T: Clone, cmp n: USize] Arr[T, n] ext Clone {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun clone(&self) -> Self {
     # Clones each element into a new array. The array starts zero-filled, and
     # each clone is written into its slot through a pointer, so the zeroed bytes
@@ -121,18 +121,18 @@ sup [T: Clone, cmp n: USize] Arr[T, n] ext Clone {
 
 sup [T, cmp n: USize] Arr[T, n] ext IterMov[T] {
   !intrinsic(name="std.array.Arr.iter_mov")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor iter_mov(self) -> Iterator[T] { }
 }
 
 sup [T, cmp n: USize] Arr[T, n] ext RevIterMov[T] {
   !intrinsic(name="std.array.Arr.reverse_iter_mov")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor reverse_iter_mov(self) -> Iterator[T] { }
 }
 
 sup [T: Eq, cmp n: USize] Arr[T, n] ext Eq {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun eq(&self, that: &Self) -> Bool {
     # Compare the arrays element by element with each element's own `Eq`. A raw
     # memory comparison would only be right for plain data: an element that owns
@@ -149,7 +149,7 @@ sup [T: Eq, cmp n: USize] Arr[T, n] ext Eq {
     ret true
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ne(&self, that: &Self) -> Bool {
     # @let that: The other array to compare against. This is a reference to
     #   another instance of the same array type.
@@ -164,20 +164,20 @@ sup [T: Eq, cmp n: USize] Arr[T, n] ext Eq {
 
 sup [T, cmp n: USize] Arr[T, n] ext FwdMut[View[T]] {
   !intrinsic(name="std.array.Arr.fwd_mut")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor fwd_mut(&mut self) -> GenOnce[&mut View[T]] { }
 }
 
 sup [T, cmp n: USize] Arr[T, n] ext FwdRef[View[T]] {
   !intrinsic(name="std.array.Arr.fwd_ref")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor fwd_ref(&self) -> GenOnce[&View[T]] { }
 }
 
 type HeapArr[T, cmp n: USize, A: Alloc] = Single[Arr[T, n], A]
 
 sup [T: Format, cmp n: USize] Arr[T, n] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format an array as `[a, b, c]`, the placeholder's spec applying to each
     # element.
@@ -189,7 +189,7 @@ sup [T: Format, cmp n: USize] Arr[T, n] ext Format {
 sup [T, cmp n: USize] Arr[T, n] {
   !package
   !intrinsic(name="std.array.Arr.new")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun uninit() -> Self {
     # An array whose elements are not initialised, as `new` but for any `T`: for
     # `from_fn` (and std code like it) to write every slot of with
@@ -198,7 +198,7 @@ sup [T, cmp n: USize] Arr[T, n] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_fn[F: FunMut[(USize,), T]](mut f: F) -> Self {
     # An array whose element `i` is `f(i)`, called in order. Works for any `T`,
     # where `Arr[T, n]()` needs one whose zero is a valid value (not one holding
@@ -244,7 +244,7 @@ sup [T, cmp n: USize, cmp m: USize] Arr[T, n] ext Add[Arr[T, m], Arr[T, n + m]] 
 
 sup [T: Hash, cmp n: USize] Arr[T, n] ext Hash {
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun hash[H: Hasher](&self, state: &mut H) -> Void {
     # Feed the length, then each element, as `Vec` and `View` do.
 
@@ -254,7 +254,7 @@ sup [T: Hash, cmp n: USize] Arr[T, n] ext Hash {
 
 sup [cmp n: USize] Arr[U8, n] ext Hash {
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun hash[H: Hasher](&self, state: &mut H) -> Void {
     # Feed the length, then the bytes in one `write`, as `Vec[U8]` and
     # `View[U8]` do.

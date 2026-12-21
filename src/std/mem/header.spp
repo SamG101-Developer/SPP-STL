@@ -20,7 +20,7 @@ use std::allocator::Layout
 use std::mem::pointer::NonNull
 
 !package !always_inline
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun value_offset[H](value: Layout) -> USize {
   # How far into the block the value starts.
   # @type H: The header's type.
@@ -31,7 +31,7 @@ fun value_offset[H](value: Layout) -> USize {
 }
 
 !package !always_inline
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun block_layout[H](value: Layout) -> Layout {
   # The layout of the whole block, padding and header included. The size is
   # checked arithmetic, so a value too large to fit beside its header aborts
@@ -44,7 +44,7 @@ fun block_layout[H](value: Layout) -> Layout {
 }
 
 !package !always_inline
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun header_of[H, T](value: NonNull[T]) -> NonNull[H] {
   # The header of the block `value` points into.
   # @type H: The header's type.
@@ -56,7 +56,7 @@ fun header_of[H, T](value: NonNull[T]) -> NonNull[H] {
 }
 
 !package !inline
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun alloc_block[H, T, A: Alloc](alloc: &A, header: H, val: T) -> NonNull[T] {
   # Allocate a block and move `header` and `val` into it. Aborts if the
   # allocation fails, as `Single` and `Vec` do.
@@ -80,7 +80,7 @@ fun alloc_block[H, T, A: Alloc](alloc: &A, header: H, val: T) -> NonNull[T] {
 }
 
 !package !inline
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun free_block[H, T, A: Alloc](alloc: &A, value: NonNull[T]) -> Void {
   # Free a block `alloc_block` made. Neither the header nor the value is
   # dropped: the value must have been destroyed already

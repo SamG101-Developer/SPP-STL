@@ -4,7 +4,7 @@ use std::threading::mutex::WouldBlock
 use std::threading::thread::ThreadErr
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SpinLock {
   # The `SpinLock` type is a low-level synchronization primitive that provides
   # mutual exclusion for concurrent threads. It is implemented using a
@@ -23,7 +23,7 @@ cls SpinLock {
 
 sup SpinLock {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new() -> Res[SpinLock, ThreadErr] {
     # Create a new spin lock using the sppc threading API.
     # @ret: The spin lock, or the error the initialisation reported.
@@ -35,7 +35,7 @@ sup SpinLock {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun with_lock[R, F: FunMov[(), R]](&self, f: F) -> Res[R, ThreadErr] {
     # Spin until the lock is held, run `f`, then release the lock.
     # @type R: What `f` returns.
@@ -52,7 +52,7 @@ sup SpinLock {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_with_lock[R, F: FunMov[(), R]](&self, f: F) -> Res[R, WouldBlock or ThreadErr] {
     # As `with_lock`, but only if the lock is free now. A held lock reports
     # `WouldBlock`.
@@ -70,7 +70,7 @@ sup SpinLock {
   }
 
   !private
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun run_and_release[R, F: FunMov[(), R]](&self, f: F) -> R {
     # With the lock held by the caller: run `f`, then release; failing to
     # release aborts.
@@ -84,7 +84,7 @@ sup SpinLock {
 }
 
 sup SpinLock ext Drop {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # Destroy the spin lock using the sppc threading API; failing to aborts.
 

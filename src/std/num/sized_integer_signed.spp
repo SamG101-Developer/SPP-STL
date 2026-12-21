@@ -31,7 +31,7 @@ type SizedIntegerSigned[cmp w: U32] = SizedInteger[w, true]
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext Add {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun add(self, that: Self) -> Self {
     ret intrinsics::sadd(self, that)
   }
@@ -39,7 +39,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] ext Add {
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext AddAssign {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun add_assign(&mut self, that: Self) -> Void {
     intrinsics::sadd_assign(self, that)
   }
@@ -47,7 +47,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] ext AddAssign {
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext Sub {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun sub(self, that: Self) -> Self {
     ret intrinsics::ssub(self, that)
   }
@@ -55,7 +55,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] ext Sub {
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext SubAssign {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun sub_assign(&mut self, that: Self) -> Void {
     intrinsics::ssub_assign(self, that)
   }
@@ -63,7 +63,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] ext SubAssign {
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext Mul {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun mul(self, that: Self) -> Self {
     ret intrinsics::smul(self, that)
   }
@@ -71,7 +71,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] ext Mul {
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext MulAssign {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun mul_assign(&mut self, that: Self) -> Void {
     intrinsics::smul_assign(self, that)
   }
@@ -103,7 +103,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] ext RemAssign {
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext BitShr[Rhs=U32] {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun bit_shr(self, that: U32) -> Self {
     # Arithmetic: the sign bit is copied in, so a negative value stays negative
     # (-8 >> 1 is -4), as in C and Rust.
@@ -113,7 +113,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] ext BitShr[Rhs=U32] {
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext BitShrAssign[Rhs=U32] {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun bit_shr_assign(&mut self, that: U32) -> Void {
     intrinsics::bit_ashr_assign(self, that)
   }
@@ -496,7 +496,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] {
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext Neg {
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun neg(self) -> Self {
     ret intrinsics::sneg(self)
   }
@@ -581,7 +581,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] {
 }
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a signed integer in the spec's radix, as a sign and a magnitude:
     # `{:x}` of -255 is `-ff`, not the two's complement bits. The digits are
@@ -623,7 +623,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] {
   # generic argument (E2), so `TryFrom[&StrView]` cannot be written.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_from(text: &StrView) -> Opt[Self] {
     # Parse decimal text, as `from_str_radix` with a radix of 10.
     # @let text: The text to parse.
@@ -633,7 +633,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_str_radix(text: &StrView, radix: U32) -> Opt[Self] {
     # Parse an optional `+` or `-` then one or more digits, `0-9` then `a-z` in
     # either case. There is no prefix (`0x`), separator or whitespace. A
@@ -660,7 +660,7 @@ sup [cmp w: U32] SizedIntegerSigned[w] {
 
 sup [cmp w: U32] SizedIntegerSigned[w] ext Hash {
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun hash[H: Hasher](&self, state: &mut H) -> Void {
     # Feed the integer through the hasher's signed writer for its width, which
     # writes the unsigned integer with the same bits. `S256` goes in as four

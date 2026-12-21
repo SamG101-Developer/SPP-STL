@@ -11,7 +11,7 @@ use std::threading::atomic::Atom
 use std::threading::weak::Weak
 
 !package
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls ArcCounts {
   # The counts in front of every `Arc`'s value (`std::mem::header`). Both being
   # `Atom` is the difference between this and `std::rc::rc::RcCounts`, and the
@@ -28,7 +28,7 @@ cls ArcCounts {
 }
 
 !package !always_inline
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun counts[T](value: NonNull[T]) -> NonNull[ArcCounts] {
   # The counts of the block an `Arc` or `Weak` points into.
   # @type T: The shared value's type.
@@ -39,7 +39,7 @@ fun counts[T](value: NonNull[T]) -> NonNull[ArcCounts] {
 }
 
 !public !smart_pointer
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Arc[T, A: Alloc=GlobalAlloc] {
   # An atomically counted shared owner of a heap-allocated value: `Rc`, but safe
   # to send and share. Cloning one hands back another handle to the same value
@@ -58,7 +58,7 @@ cls Arc[T, A: Alloc=GlobalAlloc] {
 
 sup [T] Arc[T] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new(val: T) -> Arc[T] {
     # Create a new `Arc` over `val`, using the global allocator for the block.
     # @let val: The value to be allocated on the heap and shared.
@@ -70,7 +70,7 @@ sup [T] Arc[T] {
 
 sup [T, A: Alloc] Arc[T, A] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_in(val: T, alloc: A) -> Arc[T, A] {
     # Create a new `Arc` by allocating a block with the given allocator and
     # moving `val` into it. The strong count starts at one for the handle
@@ -86,7 +86,7 @@ sup [T, A: Alloc] Arc[T, A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun strong_count(&self) -> USize {
     # How many `Arc` handles are currently sharing the value. Only a snapshot:
     # another thread may add or drop a handle before the answer is read.
@@ -97,7 +97,7 @@ sup [T, A: Alloc] Arc[T, A] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun weak_count(&self) -> USize {
     # How many `Weak` handles currently point at the block. The count held
     # collectively by the strong handles is not one of them, so it is
@@ -112,7 +112,7 @@ sup [T, A: Alloc] Arc[T, A] {
 
 sup [T, A: Alloc and Clone] Arc[T, A] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun downgrade(&self) -> Weak[T, A] {
     # Create a `Weak` handle to the same block. This never touches the strong
     # count, so it never keeps the value alive; it only keeps the block itself
@@ -132,7 +132,7 @@ sup [Base, A: Alloc] Arc[dyn Base, A] {
   # @type A: The allocator the value was allocated with.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun downcast[Derived: Base](self) -> Res[Arc[Derived, A], Arc[dyn Base, A]] {
     # Take this share of the value back as the `Derived` it may really be: the
     # same allocation and counts, typed as one, when it is exactly a `Derived`
@@ -150,14 +150,14 @@ sup [Base, A: Alloc] Arc[dyn Base, A] {
 }
 
 sup [T, A: Alloc] Arc[T, A] ext FwdRef[T] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cor fwd_ref(&self) -> GenOnce[&T] {
     gen &self.pointer
   }
 }
 
 sup [T, A: Alloc and Clone] Arc[T, A] ext Clone {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun clone(&self) -> Self {
     # Another handle to the same value. The count is bumped atomically, which is
     # what lets this happen through a shared borrow and from any thread at once.
@@ -170,7 +170,7 @@ sup [T, A: Alloc and Clone] Arc[T, A] ext Clone {
 }
 
 sup [T, A: Alloc] Arc[T, A] ext Drop {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # Drop one handle. The thread that takes the strong count to zero is the one
     # that destroys the value, and it is the only one: `fetch_sub` hands back

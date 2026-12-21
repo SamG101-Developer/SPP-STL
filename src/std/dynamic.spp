@@ -4,7 +4,7 @@ use std::llvm::always_inline
 use std::mem::pointer::NonNull
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Dyn[T] {
   # A value of some type extending `T`, which type known only at run time: what
   # `dyn T` is written as, as `A or B` is written for `Var[A, B]`. It has no
@@ -21,7 +21,7 @@ cls Dyn[T] {
 
 !package !always_inline
 !intrinsic(name="std.dynamic.is_exactly")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun is_exactly[Derived: Base, Base](w: &dyn Base) -> Bool {
   # Whether the value `w` points at is exactly a `Derived` (not a subtype of
   # one): its vtable is `Derived`'s for `dyn Base`.
@@ -33,7 +33,7 @@ fun is_exactly[Derived: Base, Base](w: &dyn Base) -> Bool {
 
 !package !always_inline
 !intrinsic(name="std.dynamic.narrow_ref")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cor narrow_ref[Derived: Base, Base](w: &dyn Base) -> GenOnce[&Derived] {
   # `w` as a borrow of a `Derived`, unchecked: the value must be exactly one
   # (`is_exactly`).
@@ -44,7 +44,7 @@ cor narrow_ref[Derived: Base, Base](w: &dyn Base) -> GenOnce[&Derived] {
 
 !package !always_inline
 !intrinsic(name="std.dynamic.narrow_mut")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cor narrow_mut[Derived: Base, Base](w: &mut dyn Base) -> GenOnce[&mut Derived] {
   # `narrow_ref`, for a mutable borrow.
   # @type Derived: The type the value is.
@@ -54,7 +54,7 @@ cor narrow_mut[Derived: Base, Base](w: &mut dyn Base) -> GenOnce[&mut Derived] {
 
 !package !always_inline
 !intrinsic(name="std.dynamic.narrow_pointer")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun narrow_pointer[Derived: Base, Base](p: NonNull[dyn Base]) -> NonNull[Derived] {
   # `p` as a pointer to a `Derived`, unchecked: the value must be exactly one
   # (`is_exactly`). The vtable is dropped; the address is the same.
@@ -65,7 +65,7 @@ fun narrow_pointer[Derived: Base, Base](p: NonNull[dyn Base]) -> NonNull[Derived
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cor downcast_ref[Derived: Base, Base](w: &dyn Base) -> GenOnce[&Derived or None] {
   # Borrow the value `w` points at as the `Derived` it may really be: the
   # borrow when it is exactly a `Derived` (not a subtype of one), otherwise
@@ -80,7 +80,7 @@ cor downcast_ref[Derived: Base, Base](w: &dyn Base) -> GenOnce[&Derived or None]
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cor downcast_mut[Derived: Base, Base](w: &mut dyn Base) -> GenOnce[&mut Derived or None] {
   # `downcast_ref`, for a mutable borrow.
   # @type Derived: The type to look for, extending `Base` (or `Base` itself).

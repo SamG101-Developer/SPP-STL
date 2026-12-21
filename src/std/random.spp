@@ -46,7 +46,7 @@ cls RngErr {
 }
 
 !private
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun splitmix64(x: &mut U64) -> U64 {
   # Every step here is meant to wrap: the mixing is what the constants are for,
   # and a state that stayed inside "U64" would not be a bit mixer. So the
@@ -61,7 +61,7 @@ fun splitmix64(x: &mut U64) -> U64 {
 
 sup Rng {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_seed(seed: U64) -> Rng {
     let mut sm = seed
     ret Rng(state=[
@@ -70,7 +70,7 @@ sup Rng {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_os_seed() -> Res[Rng, RngErr] {
     let mut buffer = [0_u8; 8_uz]
     let err = sppc::getrandom(8_uz, buffer.ptr().as_c_mut())
@@ -81,7 +81,7 @@ sup Rng {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun next_u64(&mut self) -> U64 {
     # As "splitmix64": xoshiro's output function wraps by design, so it asks for
     # the wrapping multiply by name.
@@ -103,19 +103,19 @@ sup Rng {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun next_u32(&mut self) -> U32 {
     ret U32::from(self.next_u64() >> 32_u32)
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun next_double(&mut self) -> F64 {
     ret F64::from(self.next_u64() >> 11_u32) * (1.0_f64 / 9007199254740992.0_f64)
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun next_bytes(&mut self, n: USize) -> Vec[U8] {
     let mut buffer = Vec[U8]::new_with_capacity(n)
     loop i in Range::between(0_uz, n) {
@@ -125,7 +125,7 @@ sup Rng {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun between(&mut self, min: U64, max: U64) -> U64 {
     # The bounds are half-open, so "min" can come up and "max" cannot. The draw
     # is taken over the width of the range and then offset - "min" used to be
@@ -147,7 +147,7 @@ sup OsRng {
   #
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun next_u64() -> Res[U64, RngErr] {
     let mut buffer = [0_u8; 8_uz]
 
@@ -156,7 +156,7 @@ sup OsRng {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun next_u32() -> Res[U32, RngErr] {
     let mut buffer = [0_u8; 4_uz]
 
@@ -165,7 +165,7 @@ sup OsRng {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun next_bytes(n: USize) -> Res[Vec[U8], RngErr] {
     # Filled to its length first, as "getrandom" writes "n" bytes into it: a
     # vector only reserved to "n" would come back holding none of them.

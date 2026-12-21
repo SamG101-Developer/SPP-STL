@@ -28,7 +28,7 @@ use std::ops::sub::Sub
 use std::ops::sub::SubAssign
 
 !package
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls SizedFloatingPoint[cmp w: U32] {
   # The `SizedFloatingPoint` class represents a floating point type with a
   # specific bit width. The `w` parameter is a compile-time constant that
@@ -76,7 +76,7 @@ From[SizedFloatingPoint[that_w]] {
   # gives IEEE's infinity instead).
 
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(that: SizedFloatingPoint[that_w]) -> Self {
     # @let that: The wider floating point value being converted.
     # @ret: The value truncated to this type's width.
@@ -90,7 +90,7 @@ From[SizedFloatingPoint[that_w]] {
   # A narrower source is extended to this wider type, exactly.
 
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(that: SizedFloatingPoint[that_w]) -> Self {
     # @let that: The narrower floating point value being converted.
     # @ret: The value extended to this type's width.
@@ -104,7 +104,7 @@ From[SizedFloatingPoint[that_w]] {
   # A source of the same width is the same value: a copy.
 
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(that: SizedFloatingPoint[that_w]) -> Self {
     # @let that: The floating point value of this width being converted.
     # @ret: The same value.
@@ -139,7 +139,7 @@ sup [cmp w: U32, cmp that_w: U32] SizedFloatingPoint[w] ext From[SizedIntegerUns
   # rounded to the nearest representable float), not a bit reinterpretation.
 
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(that: SizedIntegerUnsigned[that_w]) -> Self {
     # Convert the unsigned integer source value to this floating point type
     # using the `uitofp` intrinsic.
@@ -157,7 +157,7 @@ sup [cmp w: U32, cmp that_w: U32] SizedFloatingPoint[w] ext From[SizedIntegerSig
   # to the nearest representable float), not a bit reinterpretation.
 
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(that: SizedIntegerSigned[that_w]) -> Self {
     # Convert the signed integer source value to this floating point type using
     # the `sitofp` intrinsic.
@@ -170,51 +170,51 @@ sup [cmp w: U32, cmp that_w: U32] SizedFloatingPoint[w] ext From[SizedIntegerSig
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Eq {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun eq(&self, that: &Self) -> Bool {
     ret intrinsics::oeq(self, that)
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun ne(&self, that: &Self) -> Bool {
     ret intrinsics::une(self, that)
   }
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Ord {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ord(&self, that: &Self) -> S32 {
     ret self.total_cmp(that)
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun lt(&self, that: &Self) -> Bool {
     ret intrinsics::olt(self, that)
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun le(&self, that: &Self) -> Bool {
     ret intrinsics::ole(self, that)
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun gt(&self, that: &Self) -> Bool {
     ret intrinsics::ogt(self, that)
   }
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun ge(&self, that: &Self) -> Bool {
     ret intrinsics::oge(self, that)
   }
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun min(self, that: Self) -> Self {
     ret intrinsics::float_min(self, that)
   }
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun max(self, that: Self) -> Self {
     ret intrinsics::float_max(self, that)
   }
@@ -232,14 +232,14 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Add {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun add(self, that: Self) -> Self {
     ret intrinsics::float_add(self, that)
   }
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext AddAssign {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun add_assign(&mut self, that: Self) -> Void {
     intrinsics::float_add_assign(self, that)
   }
@@ -264,14 +264,14 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Sub {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun sub(self, that: Self) -> Self {
     ret intrinsics::float_sub(self, that)
   }
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext SubAssign {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun sub_assign(&mut self, that: Self) -> Void {
     intrinsics::float_sub_assign(self, that)
   }
@@ -279,7 +279,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] ext SubAssign {
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Neg {
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun neg(self) -> Self {
     ret intrinsics::float_neg(self)
   }
@@ -304,14 +304,14 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Mul {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun mul(self, that: Self) -> Self {
     ret intrinsics::float_mul(self, that)
   }
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext MulAssign {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun mul_assign(&mut self, that: Self) -> Void {
     intrinsics::float_mul_assign(self, that)
   }
@@ -336,14 +336,14 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Div {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun div(self, that: Self) -> Self {
     ret intrinsics::float_div(self, that)
   }
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext DivAssign {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun div_assign(&mut self, that: Self) -> Void {
     intrinsics::float_div_assign(self, that)
   }
@@ -368,14 +368,14 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Rem {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun rem(self, that: Self) -> Self {
     ret intrinsics::float_rem(self, that)
   }
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext RemAssign {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun rem_assign(&mut self, that: Self) -> Void {
     intrinsics::float_rem_assign(self, that)
   }
@@ -400,14 +400,14 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Pow {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pow(self, that: Self) -> Self {
     ret intrinsics::float_powf(self, that)
   }
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Pow[Rhs=S32] {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pow(self, that: S32) -> Self {
     ret self.pow_ieee(that) * Self::one()
   }
@@ -444,7 +444,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun pow_ieee(self, that: S32) -> Self {
     let mut base = self
     let mut n = that
@@ -461,7 +461,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 
 sup [cmp w: U32] SizedFloatingPoint[w] {
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ln(self) -> Self {
     # The natural logarithm (base e, `Consts[F64]::e`): the platform's `log`.
     ret intrinsics::float_log(self)
@@ -486,7 +486,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun log(self, base: Self) -> Self {
     # The logarithm in `base`, as `log2(x) / log2(base)`, so up to three
     # roundings: within a few ulps, not correctly rounded (nor are the other
@@ -514,7 +514,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun log2(self) -> Self {
     ret intrinsics::float_log2(self)
   }
@@ -537,7 +537,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun log10(self) -> Self {
     ret intrinsics::float_log10(self)
   }
@@ -560,7 +560,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun exp(self) -> Self {
     ret intrinsics::float_exp(self)
   }
@@ -583,7 +583,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun exp2(self) -> Self {
     ret intrinsics::float_exp2(self)
   }
@@ -606,7 +606,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun exp10(self) -> Self {
     ret intrinsics::float_exp10(self)
   }
@@ -647,13 +647,13 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 
 sup [cmp w: U32] SizedFloatingPoint[w] {
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun abs(self) -> Self {
     ret intrinsics::float_abs(self)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun mul_add(self, a: Self, b: Self) -> Self {
     # `self * a + b`, rounded once rather than after the multiply too (a fused
     # multiply-add): more accurate, and one instruction where the target has it.
@@ -733,19 +733,19 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun ceil(self) -> Self {
     ret intrinsics::float_ceil(self)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun floor(self) -> Self {
     ret intrinsics::float_floor(self)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun round(self) -> Self {
     # The nearest integral value, a half rounded away from zero (2.5 to 3, -2.5
     # to -3), as C's and Rust's `round`.
@@ -753,7 +753,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun round_even(self) -> Self {
     # The nearest integral value, a half rounded to the even neighbour (2.5 to
     # 2, 3.5 to 4): IEEE 754's roundToIntegralTiesToEven, which does not drift
@@ -762,7 +762,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun trunc(self) -> Self {
     ret intrinsics::float_trunc(self)
   }
@@ -770,7 +770,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 
 sup [cmp w: U32] SizedFloatingPoint[w] {
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun sin(self) -> Self {
     ret intrinsics::float_sin(self)
   }
@@ -793,7 +793,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun cos(self) -> Self {
     ret intrinsics::float_cos(self)
   }
@@ -816,7 +816,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun tan(self) -> Self {
     ret intrinsics::float_tan(self)
   }
@@ -839,7 +839,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun asin(self) -> Self {
     ret intrinsics::float_asin(self)
   }
@@ -862,7 +862,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun acos(self) -> Self {
     ret intrinsics::float_acos(self)
   }
@@ -885,7 +885,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun atan(self) -> Self {
     ret intrinsics::float_atan(self)
   }
@@ -908,7 +908,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun atan2(self, other: Self) -> Self {
     ret intrinsics::float_atan2(self, other)
   }
@@ -931,7 +931,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun sinh(self) -> Self {
     ret intrinsics::float_sinh(self)
   }
@@ -954,7 +954,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun cosh(self) -> Self {
     ret intrinsics::float_cosh(self)
   }
@@ -977,7 +977,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun tanh(self) -> Self {
     ret intrinsics::float_tanh(self)
   }
@@ -1000,7 +1000,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun asinh(self) -> Self {
     # ln(|x| + sqrt(x^2 + 1)), with x's sign. From |x| = 1 up, as ln(|x|) + ln(1
     # + sqrt(1 + (1/x)^2)), where x^2 would overflow long before the result
@@ -1037,7 +1037,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun acosh(self) -> Self {
     # ln(x + sqrt(x^2 - 1)), as ln(x) + ln(1 + sqrt(1 - (1/x)^2)) so that x^2
     # cannot overflow. Below 1 there is no result: checked, it stops (invalid,
@@ -1068,7 +1068,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun atanh(self) -> Self {
     # 0.5 * ln((1 + x) / (1 - x)). Checked: at 1 it stops on a division by zero,
     # at -1 on the logarithm's pole, and past either as invalid (the logarithm
@@ -1099,73 +1099,73 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 
 sup [cmp w: U32] SizedFloatingPoint[w] {
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_signaling_nan(self) -> Bool {
     ret intrinsics::fpclass(self, 0_s32)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_quiet_nan(self) -> Bool {
     ret intrinsics::fpclass(self, 1_s32)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_negative_infinity(self) -> Bool {
     ret intrinsics::fpclass(self, 2_s32)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_negative_normal(self) -> Bool {
     ret intrinsics::fpclass(self, 3_s32)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_negative_subnormal(self) -> Bool {
     ret intrinsics::fpclass(self, 4_s32)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_negative_zero(self) -> Bool {
     ret intrinsics::fpclass(self, 5_s32)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_positive_zero(self) -> Bool {
     ret intrinsics::fpclass(self, 6_s32)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_positive_subnormal(self) -> Bool {
     ret intrinsics::fpclass(self, 7_s32)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_positive_normal(self) -> Bool {
     ret intrinsics::fpclass(self, 8_s32)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_positive_infinity(self) -> Bool {
     ret intrinsics::fpclass(self, 9_s32)
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_positive(self) -> Bool {
     ret self.is_negative().not
   }
 
   !public !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_negative(self) -> Bool {
     ret self.is_negative_infinity()
       or self.is_negative_normal()
@@ -1196,7 +1196,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 sup [cmp w: U32] SizedFloatingPoint[w] {
   !public !inline
   !intrinsic(name="std.num.sized_floating_point.SizedFloatingPoint.neg_one")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun neg_one() -> Self { }
 
   !public !inline
@@ -1221,24 +1221,24 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 sup [cmp w: U32] SizedFloatingPoint[w] ext Zero {
   !inline
   !intrinsic(name="std.num.sized_floating_point.SizedFloatingPoint.zero")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun zero() -> Self { }
 
   !inline
   !intrinsic(name="std.num.sized_floating_point.SizedFloatingPoint.is_zero")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_zero(&self) -> Bool { }
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext One {
   !inline
   !intrinsic(name="std.num.sized_floating_point.SizedFloatingPoint.one")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun one() -> Self { }
 
   !inline
   !intrinsic(name="std.num.sized_floating_point.SizedFloatingPoint.is_one")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_one(&self) -> Bool {
     ret self == Self::one()
   }
@@ -1253,7 +1253,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 
   !public
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_le_bytes(bytes: &View[U8]) -> Self {
     # Reconstruct a floating point value from the little-endian byte
     # representation of its IEEE-754 bit pattern, where `bytes[0]` is the
@@ -1267,7 +1267,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 
   !public
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_be_bytes(bytes: &View[U8]) -> Self {
     # Reconstruct a floating point value from the big-endian byte representation
     # of its IEEE-754 bit pattern, where `bytes[0]` is the most-significant
@@ -1281,7 +1281,7 @@ sup [cmp w: U32] SizedFloatingPoint[w] {
 
   !public
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_ne_bytes(bytes: &View[U8]) -> Self {
     # Reconstruct a floating point value from the native-endian byte
     # representation of its IEEE-754 bit pattern, matching the in-memory layout
@@ -1299,25 +1299,25 @@ sup [cmp w: U32] SizedFloatingPoint[w] ext ComplexField[SizedFloatingPoint[w]] {
   # magnitude its absolute value.
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun conjugate(self) -> Self {
     ret self
   }
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun modulus(self) -> Self {
     ret self.abs()
   }
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun modulus_squared(self) -> Self {
     ret self * self
   }
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun sqrt(self) -> Self {
     # The square root; stops on a negative value (a NaN), as the other
     # arithmetic does (`sqrt_ieee` gives the NaN).
@@ -1325,20 +1325,20 @@ sup [cmp w: U32] SizedFloatingPoint[w] ext ComplexField[SizedFloatingPoint[w]] {
   }
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_real(re: Self) -> Self {
     ret re
   }
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun real(self) -> Self {
     ret self
   }
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a float with a fixed number of digits after the point: the spec's
     # precision, or 6. The last digit is rounded half up from the first digit
@@ -1497,7 +1497,7 @@ sup [cmp w: U32 and w < 64_u32] SizedFloatingPoint[w] {
   # written.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_from(text: &StrView) -> Opt[Self] {
     # Parse decimal text: an optional `+` or `-`, then digits with at most one
     # `.` (`1.`, `.5` and `1.5` are all accepted), then an optional exponent,
@@ -1531,7 +1531,7 @@ sup [cmp w: U32 and w >= 64_u32] SizedFloatingPoint[w] {
   # above, scaled in this type.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_from(text: &StrView) -> Opt[Self] {
     # As for a narrower type's `try_from`, scaled in this type.
     # @let text: The text to parse.

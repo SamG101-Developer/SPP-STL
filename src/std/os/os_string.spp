@@ -11,7 +11,7 @@ use std::mem::pointer::NonNull
 use std::ops::eq::Eq
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls OsStr {
   # The `OsStr` type is a name or value as the operating system has it: an
   # environment variable, a program argument, a path. These need not be valid
@@ -30,7 +30,7 @@ cls OsStr {
 
 sup OsStr {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new() -> OsStr {
     # An empty `OsStr`.
     # @ret: A new empty `OsStr`.
@@ -39,7 +39,7 @@ sup OsStr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from(text: &StrView) -> OsStr {
     # An `OsStr` of the same text. UTF-8 is valid on every platform (it is WTF-8
     # with no lone surrogates), so the bytes are copied as they are.
@@ -50,7 +50,7 @@ sup OsStr {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new_with_capacity(cap: USize) -> OsStr {
     # An empty `OsStr` with room for `cap` bytes, for sppc to write a terminated
     # name into (then read back with `from_c_str`).
@@ -61,7 +61,7 @@ sup OsStr {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_c_str(ptr: NonNull[U8]) -> OsStr {
     # Copy a terminated name that sppc wrote, which is in the platform's
     # encoding (above), so nothing is checked or changed.
@@ -75,7 +75,7 @@ sup OsStr {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_c_str(&self) -> Opt[OsStr] {
     # A nul-terminated copy, for sppc. The copy's own `len` does not count the
     # terminator, which sits just past its last byte. There is none for a name
@@ -92,7 +92,7 @@ sup OsStr {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun has_nul(&self) -> Bool {
     # Whether any byte is `0`, which no C call can take inside a name.
     # @ret: `true` if a `0` byte is inside.
@@ -104,7 +104,7 @@ sup OsStr {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun ptr(&self) -> NonNull[U8] {
     # A pointer to the first byte, for sppc.
     # @ret: A non-null pointer to the bytes.
@@ -113,7 +113,7 @@ sup OsStr {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun byte(&self, index: USize) -> U8 {
     # The byte at `index`, which must be in range.
     # @let index: The byte's index.
@@ -123,7 +123,7 @@ sup OsStr {
   }
 
   !package
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun slice(&self, from: USize, upto: USize) -> OsStr {
     # A copy of the bytes from `from` up to `upto`. Only for cuts next to an
     # ASCII byte (a separator, a dot): those never fall inside a character, in
@@ -136,7 +136,7 @@ sup OsStr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun len(&self) -> USize {
     # The length in bytes, in the platform's encoding (above).
     # @ret: The number of bytes.
@@ -145,7 +145,7 @@ sup OsStr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun is_empty(&self) -> Bool {
     # Whether there are no bytes.
     # @ret: `true` for an empty `OsStr`.
@@ -154,7 +154,7 @@ sup OsStr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_str(&self) -> Opt[Str] {
     # The text, if it is valid UTF-8: on Windows, if it has no lone surrogate.
     # @ret: A `Str` copy, or `None` when it would not be valid UTF-8.
@@ -163,7 +163,7 @@ sup OsStr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_str_lossy(&self) -> Str {
     # The text, with each part that is not valid UTF-8 replaced by U+FFFD (as
     # `Str::from_utf8_lossy`): a lone surrogate on Windows, a stray byte on
@@ -174,7 +174,7 @@ sup OsStr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun append(&mut self, char: Char) -> Void {
     # Append one character, as UTF-8 (valid on every platform, as `from`).
     # @let char: The character to append.
@@ -185,7 +185,7 @@ sup OsStr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun append_os_str(&mut self, that: &OsStr) -> Void {
     # Append another `OsStr`'s bytes.
     # @let that: The `OsStr` to append.
@@ -194,7 +194,7 @@ sup OsStr {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun append_str(&mut self, that: &StrView) -> Void {
     # Append some text, which is valid on every platform (as `from`).
     # @let that: The text to append.
@@ -204,7 +204,7 @@ sup OsStr {
 }
 
 sup OsStr ext Clone {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun clone(&self) -> Self {
     # A copy with its own bytes.
     # @ret: The copy.
@@ -214,7 +214,7 @@ sup OsStr ext Clone {
 }
 
 sup OsStr ext Eq {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun eq(&self, that: &Self) -> Bool {
     # Whether the bytes are the same.
     # @let that: The `OsStr` to compare with.
@@ -225,7 +225,7 @@ sup OsStr ext Eq {
 }
 
 sup OsStr ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format as its text, lossily (as `to_str_lossy`), cut to the precision and
     # padded.
@@ -238,7 +238,7 @@ sup OsStr ext Format {
 
 sup OsStr ext Hash {
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun hash[H: Hasher](&self, state: &mut H) -> Void {
     # Feed it as its bytes, as a `Vec[U8]` hashes: the length, then the bytes in
     # one `write`. Equality compares the bytes, and an OS string may hold any of

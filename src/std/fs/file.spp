@@ -8,7 +8,7 @@ use std::fs::path::PathErr
 use std::ops::drop::Drop
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls FileMode {
   # The `FileMode` type represents the mode in which a file should be opened. It contains boolean flags that indicate
   # whether the file should be opened for reading, writing, appending, truncating, creating, or exclusively creating a
@@ -34,7 +34,7 @@ sup FileMode ext Copy { }
 
 sup FileMode {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun read(self, yes: Bool = true) -> Self {
     # Marks the file mode as readable. This method sets the `is_read` flag to the specified boolean value.
     # @let ?yes: A boolean value indicating whether the file should be marked as readable. Defaults to `true`.
@@ -46,7 +46,7 @@ sup FileMode {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun write(self, yes: Bool = true) -> Self {
     # Marks the file mode as writable. This method sets the `is_write` flag to the specified boolean value.
     # @let ?yes: A boolean value indicating whether the file should be marked as writable. Defaults to `true`.
@@ -59,7 +59,7 @@ sup FileMode {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun append(self, yes: Bool = true) -> Self {
     # Marks the file mode as appendable. This method sets the `is_append` flag to the specified boolean value.
     # @let ?yes: A boolean value indicating whether the file should be marked as appendable. Defaults to `true`.
@@ -72,7 +72,7 @@ sup FileMode {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun truncate(self, yes: Bool = true) -> Self {
     # Marks the file mode as truncatable. This method sets the `is_truncate` flag to the specified boolean value.
     # @let ?yes: A boolean value indicating whether the file should be marked as truncatable. Defaults to `true`.
@@ -85,7 +85,7 @@ sup FileMode {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun create(self, yes: Bool = true) -> Self {
     # Marks the file mode as creatable. This method sets the `is_create` flag to the specified boolean value.
     # @let ?yes: A boolean value indicating whether the file should be marked as creatable. Defaults to `true`.
@@ -98,7 +98,7 @@ sup FileMode {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun create_new(self, yes: Bool = true) -> Self {
     # Marks the file mode as exclusively creatable. This method sets both the `is_create` and `is_exclusive` flags to
     # the specified boolean value.
@@ -114,7 +114,7 @@ sup FileMode {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun to_flags(&self) -> S32 {
     # Converts the `FileMode` instance into a set of flags that can be used with the underlying file system operations.
     # The flags are represented as a 32-bit signed integer, where each bit corresponds to a specific file mode option.
@@ -134,7 +134,7 @@ sup FileMode {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls File {
   # @let fd: The underlying file descriptor, or `-1` once the file has been closed. The default is `-1` rather than `0`
   # so that a `File` that never reached a successful `open` does not describe stdin, which `close` and `del` would
@@ -145,7 +145,7 @@ cls File {
 
 sup File {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun open(path: &Path, mode: FileMode) -> Res[File, PathErr] {
     # The `open` method attempts to open the file at the specified path and returns a `Res` type that indicates success
     # or failure. The caller must have the necessary permissions to access the file, and the file must exist unless the
@@ -170,7 +170,7 @@ sup File {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun close(self) -> Res[Void, StreamErr] {
     # The `close` method releases the underlying file descriptor, consuming the `File` as it does. Consuming it is what
     # makes closing safe rather than idempotent: a closed `File` no longer exists, so there is nothing left to close a
@@ -189,7 +189,7 @@ sup File {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun file_sync(&self) -> Res[Void, StreamErr] {
     # The `file_sync` method synchronizes the file's in-memory state with the underlying storage device. This ensures
     # that any changes made to the file are flushed to disk, providing durability guarantees. The method returns a `Res`
@@ -203,7 +203,7 @@ sup File {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun file_sync_data(&self) -> Res[Void, StreamErr] {
     # The `file_sync_data` method synchronizes the file's in-memory data with the underlying storage device, but it does
     # not necessarily flush metadata changes. This can be useful for improving performance when only the file's content
@@ -217,7 +217,7 @@ sup File {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun set_len(&self, len: U64) -> Res[Void, StreamErr] {
     # The `set_len` method sets the length of the file to the specified value. If the new length is greater than the
     # current length, the file is extended and the new space is filled with zeros. If the new length is less than the
@@ -231,7 +231,7 @@ sup File {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun file_size(&self) -> USize {
     # The `file_size` method retrieves the size of the file in bytes. It returns the size as a `USize` value. This
     # method does not perform any error checking, so it is assumed that the file descriptor is valid and the file
@@ -245,7 +245,7 @@ sup File {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun lock(&self, non_blocking: Bool = true) -> Res[Void, StreamErr] {
     # The `lock` method attempts to acquire an exclusive lock on the file. This prevents other processes from accessing
     # the file while it is locked. The method returns a `Res` type that indicates success or failure. On success, it
@@ -263,7 +263,7 @@ sup File {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun lock_shared(&self, non_blocking: Bool = true) -> Res[Void, StreamErr] {
     # The `lock_shared` method attempts to acquire a shared lock on the file. This allows multiple processes to read
     # from the file simultaneously, but prevents any process from writing to the file while it is locked. The method
@@ -282,7 +282,7 @@ sup File {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun unlock(&self) -> Res[Void, StreamErr] {
     # The `unlock` method releases any lock (exclusive or shared) that has been acquired on the file. This allows other
     # processes to access the file again. The method returns a `Res` type that indicates success or failure. On success,
@@ -363,7 +363,7 @@ sup File ext Drop {
   # at the outcome; anything that wants to know whether the close succeeded should call `close` directly, which is the
   # same operation with the result handed back.
 
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # Written out rather than routed through `close`, because that hands back a `Res` which would itself have to be
     # discarded, and a zero type does not satisfy a `Drop` constraint - `!zero_type` grants copyability through a flag

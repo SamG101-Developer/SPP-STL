@@ -9,7 +9,7 @@ use std::threading::atomic::Atom
 use std::threading::safe::ThreadSafe
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls ThreadMemoryErr {
   # Indicates an error related to thread memory management, such as stack
   # overflow or insufficient memory for thread creation. This error type can be
@@ -18,7 +18,7 @@ cls ThreadMemoryErr {
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls ThreadPermissionErr {
   # Indicates an error related to thread permissions, such as insufficient
   # privileges to create or manage threads. This error type can be used to
@@ -27,7 +27,7 @@ cls ThreadPermissionErr {
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls ThreadResourceErr {
   # Indicates that the system has run out of something other than memory that
   # the call needs: no more threads may be created, or a lock has been taken as
@@ -35,7 +35,7 @@ cls ThreadResourceErr {
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls ThreadDeadlockErr {
   # Indicates that the call would never return: the calling thread is waiting on
   # itself, such as by joining itself or taking a lock it already holds. Mapped
@@ -43,14 +43,14 @@ cls ThreadDeadlockErr {
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls ThreadOtherErr {
   # Indicates any other error a thread operation reported, one with no error
   # type of its own.
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 type ThreadErr = ThreadMemoryErr
   or ThreadPermissionErr
   or ThreadResourceErr
@@ -78,7 +78,7 @@ sup ThreadErr {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls JoinHandle[Out] {
   # A handle on a running thread, and on the single heap cell that thread writes
   # its result into. The cell is what makes `Out` a real type rather than a
@@ -102,7 +102,7 @@ cls JoinHandle[Out] {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls ThreadId {
   # Identifies a running thread. It is the `pthread_t` the thread was created
   # with, and nothing more - holding one neither keeps the thread alive nor
@@ -116,7 +116,7 @@ cls ThreadId {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun spawn[Out: ThreadSafe, F: FunMov[(), Out] and ThreadSafe](function: F) -> Res[JoinHandle[Out], ThreadErr] {
   # Spawn a new thread running `function`, and return a handle that can be
   # joined for its result. `Out` is read off the function's own return type
@@ -183,7 +183,7 @@ fun spawn[Out: ThreadSafe, F: FunMov[(), Out] and ThreadSafe](function: F) -> Re
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun current() -> ThreadId {
   # Get the current thread using the sppc threading API.
   let mut handle = 0_u64
@@ -192,7 +192,7 @@ fun current() -> ThreadId {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun yield_now() -> Void {
   # Yield the current thread using the sppc threading API.
   sppc::sched_yield()
@@ -200,7 +200,7 @@ fun yield_now() -> Void {
 
 sup [R] JoinHandle[R] {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun id(&self) -> ThreadId {
     # Get the id of a thread, usually for comparison with another thread's
     # identifier. Wraps the handle in a special comparable identifier type.
@@ -210,7 +210,7 @@ sup [R] JoinHandle[R] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun detach(mut self) -> Res[Void, ThreadErr] {
     # Detach the thread using the sppc threading API. A detached thread is never
     # joined, so its result is never read: it is dropped, and its cell freed, by
@@ -225,7 +225,7 @@ sup [R] JoinHandle[R] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun join(self) -> Res[R, ThreadErr] {
     # Wait for the thread to finish, and answer with what it returned. The read
     # is only sound after the join has returned: until then the thread may not
@@ -248,7 +248,7 @@ sup [R] JoinHandle[R] {
   }
 
   !private
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun release_unjoined(result: NonNull[R], users: NonNull[Atom[USize]]) -> Void {
     # Give up the handle's use of the result cell without joining. If the thread
     # has already finished, this is the last user: the result was written but
@@ -266,7 +266,7 @@ sup [R] JoinHandle[R] {
 }
 
 sup ThreadId ext Eq {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun eq(&self, that: &Self) -> Bool {
     # Whether two ids name the same thread. Asked of `pthread_equal` rather than
     # compared directly, because `pthread_t` is opaque: a platform may make it a
@@ -288,7 +288,7 @@ sup ThreadId ext Copy {
 }
 
 sup [R] JoinHandle[R] ext Drop {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # A handle dropped without `join` or `detach` (both consume it) detaches the
     # thread, so its resources are released when it ends.

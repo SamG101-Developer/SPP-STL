@@ -7,7 +7,7 @@ use std::llvm::always_inline
 # foldhash, in `std::hashing::foldhash`.
 
 !public
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 cls Hash {
   # A type that can be fed into a `Hasher`. `hash` says *what* goes into the
   # hash (the value's fields, in order); the `Hasher` decides *how* it is mixed,
@@ -20,7 +20,7 @@ cls Hash {
 sup Hash {
   !public
   !abstract_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun hash[H: Hasher](&self, state: &mut H) -> Void {
     # Feeds this value into the hasher. Write each field that takes part in
     # equality, and for a variable-length value (a sequence, a string) make the
@@ -32,7 +32,7 @@ sup Hash {
 }
 
 !public
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 cls Hasher {
   # A hash algorithm's running state: values are written into it, and `finish`
   # gives the 64-bit hash of everything written so far. Only `write` and
@@ -44,7 +44,7 @@ cls Hasher {
 sup Hasher {
   !public
   !abstract_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write(&mut self, bytes: &View[U8]) -> Void {
     # Feeds a run of bytes into the hasher.
     # @let bytes: The bytes to feed.
@@ -52,7 +52,7 @@ sup Hasher {
 
   !public
   !abstract_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun finish(&self) -> U64 {
     # Returns the hash of everything written so far. It does not reset the
     # hasher: more can be written and `finish` called again.
@@ -61,7 +61,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_u8(&mut self, i: U8) -> Void {
     # Feeds one U8. By default it is widened and written by `write_u64`.
     # @let i: The value to feed.
@@ -71,7 +71,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_u16(&mut self, i: U16) -> Void {
     # Feeds one U16. By default it is widened and written by `write_u64`.
     # @let i: The value to feed.
@@ -81,7 +81,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_u32(&mut self, i: U32) -> Void {
     # Feeds one U32. By default it is widened and written by `write_u64`.
     # @let i: The value to feed.
@@ -91,7 +91,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_u64(&mut self, i: U64) -> Void {
     # Feeds one U64. By default its 8 little-endian bytes go through `write`, so
     # the hash is the same on every target.
@@ -108,7 +108,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_u128(&mut self, i: U128) -> Void {
     # Feeds one U128. By default it is written as its low U64, then its high.
     # @let i: The value to feed.
@@ -119,7 +119,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_usize(&mut self, i: USize) -> Void {
     # Feeds one USize. By default it is widened and written by `write_u64`, so
     # the hash is the same on 32- and 64-bit targets.
@@ -130,7 +130,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_s8(&mut self, i: S8) -> Void {
     # Feeds one S8, as the U8 with the same bits.
     # @let i: The value to feed.
@@ -140,7 +140,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_s16(&mut self, i: S16) -> Void {
     # Feeds one S16, as the U16 with the same bits.
     # @let i: The value to feed.
@@ -150,7 +150,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_s32(&mut self, i: S32) -> Void {
     # Feeds one S32, as the U32 with the same bits.
     # @let i: The value to feed.
@@ -160,7 +160,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_s64(&mut self, i: S64) -> Void {
     # Feeds one S64, as the U64 with the same bits.
     # @let i: The value to feed.
@@ -170,7 +170,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_s128(&mut self, i: S128) -> Void {
     # Feeds one S128, as the U128 with the same bits.
     # @let i: The value to feed.
@@ -180,7 +180,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_ssize(&mut self, i: SSize) -> Void {
     # Feeds one SSize, as the USize with the same bits.
     # @let i: The value to feed.
@@ -190,7 +190,7 @@ sup Hasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun write_str(&mut self, s: &StrView) -> Void {
     # Feeds a string's bytes, then a 0xff byte to end it, which no UTF-8 string
     # contains, so two strings written one after the other cannot be split
@@ -206,7 +206,7 @@ sup Hasher {
 }
 
 !public
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 cls BuildHasher {
   # A hashing policy: it holds whatever seeds an algorithm needs, and hashes
   # each value with a fresh hasher built from them. A `Hasher` is used up by the
@@ -225,7 +225,7 @@ cls BuildHasher {
 sup BuildHasher {
   !public
   !abstract_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun hash_one[T: Hash](&self, value: &T) -> U64 {
     # Hashes one value with a fresh hasher built from these seeds.
     # @type T: The type of the value.
@@ -235,7 +235,7 @@ sup BuildHasher {
 
   !public
   !virtual_method
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun is_avalanching(&self) -> Bool {
     # Whether every bit of a hash depends on every bit of the input, so that any
     # slice of it is as good as any other. A user that takes its bits apart (a
@@ -252,7 +252,7 @@ sup BuildHasher {
 
 !package
 !always_inline
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 fun hash_elements[T: Hash, H: Hasher](state: &mut H, items: &View[T]) -> Void {
   # The `hash_elements` function feeds a sequence into a hasher: its length,
   # then each element in order. It is the shared impl for `Vec`, `Arr` and
@@ -272,7 +272,7 @@ fun hash_elements[T: Hash, H: Hasher](state: &mut H, items: &View[T]) -> Void {
 
 !package
 !always_inline
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 fun hash_tuple_elements[H: Hasher](state: &mut H) -> Void {
   # The end of `hash_tuple_elements`' recursion: every element is fed.
   # @type H: The hasher's type.
@@ -281,7 +281,7 @@ fun hash_tuple_elements[H: Hasher](state: &mut H) -> Void {
 
 !package
 !always_inline
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 fun hash_tuple_elements[H: Hasher, X: Hash, ..Ts: Hash](state: &mut H, head: &X, ..tail: &Ts) -> Void {
   # The `hash_tuple_elements` function feeds a tuple's elements into a hasher
   # in order, by recursion over the borrowed pack, for the `Tup` `Hash` impl.
@@ -297,7 +297,7 @@ fun hash_tuple_elements[H: Hasher, X: Hash, ..Ts: Hash](state: &mut H, head: &X,
 
 !package
 !always_inline
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 fun hash_byte_elements[H: Hasher](state: &mut H, bytes: &View[U8]) -> Void {
   # The byte case of `hash_elements`: the length, then every byte in one
   # `write`, so a fast hasher takes them 16 at a time rather than one `write_u8`

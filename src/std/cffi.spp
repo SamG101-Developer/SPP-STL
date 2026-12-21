@@ -49,7 +49,7 @@ sup [Ts: TupLike, R] CClosure[Ts, R] {
 }
 
 !ffi
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls CRefBytePtr {
   # A read-only pointer to bytes, for an ffi parameter of type `const char*` or
   # `const void*`. It has no `Copy`, `FwdRef` or `FwdMut`, so s++ code can
@@ -62,7 +62,7 @@ cls CRefBytePtr {
 }
 
 !ffi
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls CMutBytePtr {
   # A writable pointer to bytes, for an ffi parameter of type `char*` or `void*`
   # that c fills in. Like `CRefBytePtr`, it cannot be dereferenced or duplicated
@@ -73,7 +73,7 @@ cls CMutBytePtr {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun view_ptr_ref(view: &View[CUChar]) -> (CRefBytePtr, CSizeT) {
   # The pointer and length of a byte view, to pass to a c function that reads
   # `{data, len}`. For a string, pass `s.view_ref()`. The bytes are not
@@ -89,7 +89,7 @@ fun view_ptr_ref(view: &View[CUChar]) -> (CRefBytePtr, CSizeT) {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun view_ptr_mut(view: &mut View[CUChar]) -> (CMutBytePtr, CSizeT) {
   # The pointer and length of a byte view, to pass to a c function that writes
   # into `{buffer, size}`. Taking the view mutably is what keeps a read-only
@@ -104,7 +104,7 @@ fun view_ptr_mut(view: &mut View[CUChar]) -> (CMutBytePtr, CSizeT) {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun returned_ptr_ref(ptr: CVoidPtr) -> Opt[CRefBytePtr] {
   # A pointer a c function returned, as a read-only byte pointer to pass back to
   # another c function (a string from one call handed to the next). Returned
@@ -122,7 +122,7 @@ fun returned_ptr_ref(ptr: CVoidPtr) -> Opt[CRefBytePtr] {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun returned_ptr_mut(ptr: CVoidPtr) -> Opt[CMutBytePtr] {
   # A pointer a c function returned, as a writable byte pointer to pass back to
   # another c function - typically memory it allocated, handed back to be freed
@@ -142,7 +142,7 @@ fun returned_ptr_mut(ptr: CVoidPtr) -> Opt[CMutBytePtr] {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun returned_ptr_alloc(ptr: CVoidPtr) -> Opt[NonNull[U8]] {
   # A pointer a c allocator returned, as the `NonNull[U8]` an `Alloc`
   # implementation's `alloc_bytes` gives back. Unlike `returned_ptr_ref` /
@@ -158,7 +158,7 @@ fun returned_ptr_alloc(ptr: CVoidPtr) -> Opt[NonNull[U8]] {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun null_ptr() -> CVoidPtr {
   # A null pointer, for c parameters that take "no value": an out-param that c
   # only fills when it starts null (EVP_PKEY_keygen's **ppkey), or an optional

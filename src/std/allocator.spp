@@ -6,7 +6,7 @@ use std::mem::pointer::NonNull
 use std::mem::pointer::NullptrErr
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls AllocOomErr {
   # The `AllocOomErr` type represents an out-of-memory error that can occur
   # during memory allocation. This type is used to indicate that the system has
@@ -15,7 +15,7 @@ cls AllocOomErr {
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls AllocOverflowErr {
   # The `AllocOverflowErr` type represents an error that can occur when there is
   # valid resources available to allocate, but the requested memory layout
@@ -26,7 +26,7 @@ cls AllocOverflowErr {
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls AllocAlignmentErr {
   # The `AllocAlignmentErr` type represents an error that can occur when the
   # requested memory layout has invalid alignment requirements. This type is
@@ -36,7 +36,7 @@ cls AllocAlignmentErr {
 }
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls AllocOtherErr {
   # The `AllocOtherErr` type represents any other kind of error that can occur
   # during memory allocation that does not fit into the specific categories of
@@ -45,7 +45,7 @@ cls AllocOtherErr {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 type AllocErr = AllocOomErr
   or AllocAlignmentErr
   or AllocOverflowErr
@@ -69,7 +69,7 @@ sup AllocErr {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Layout {
   # The `Layout` type is a simple data structure that encapsulates the size and
   # alignment requirements for a block of memory. It is used as an argument in
@@ -114,7 +114,7 @@ sup Layout {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Alloc {
   # The interface every allocator implements and every container allocates
   # through. It has two sides, split by who uses them rather than mirrored:
@@ -134,7 +134,7 @@ cls Alloc {
 
 sup Alloc {
   !protected !abstract_method
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun alloc_bytes(&self, layout: Layout) -> Res[NonNull[U8], AllocErr] {
     # Allocate an uninitialized block of `layout.size` bytes, aligned to
     # `layout.align`.
@@ -144,7 +144,7 @@ sup Alloc {
   }
 
   !protected !abstract_method
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun free_bytes(&self, ptr: NonNull[U8], layout: Layout) -> Void {
     # Free a block this allocator returned. Passing the layout back mirrors the
     # c sized-free convention, so an allocator that buckets by size needs no
@@ -157,7 +157,7 @@ sup Alloc {
   }
 
   !protected !virtual_method
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun alloc_bytes_zeroed(&self, layout: Layout) -> Res[NonNull[U8], AllocErr] {
     # Allocate a block of `layout.size` bytes, all zero. The default allocates
     # and then zeroes; override it when the allocator can hand out memory that
@@ -172,7 +172,7 @@ sup Alloc {
   }
 
   !protected !virtual_method
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun realloc_bytes(
     &self, ptr: NonNull[U8], old_layout: Layout, new_layout: Layout)
   -> Res[NonNull[U8], AllocErr] {
@@ -209,7 +209,7 @@ sup Alloc {
   # their own retyping.
 
   !package !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun allocate_layout(&self, layout: Layout) -> Res[NonNull[U8], AllocErr] {
     # Allocate uninitialized storage of an exact layout, untyped.
     # @let layout: The size and alignment of the storage.
@@ -220,7 +220,7 @@ sup Alloc {
   }
 
   !package !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun deallocate_layout(&self, ptr: NonNull[U8], layout: Layout) -> Void {
     # Free storage that `allocate_layout` returned. Nothing in it is dropped.
     # @let ptr: The pointer to free. It must not be used again.
@@ -230,7 +230,7 @@ sup Alloc {
   }
 
   !package !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun allocate[T](&self, n: USize = 1_uz) -> Res[NonNull[T], AllocErr] {
     # Allocate uninitialized storage for `n` values of type `T`: one value by
     # default, as `Single`, `Rc` and `Arc` use, or an array, as `RawBuf` uses to
@@ -245,7 +245,7 @@ sup Alloc {
   }
 
   !package !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun allocate_zeroed[T](&self, n: USize = 1_uz) -> Res[NonNull[T], AllocErr] {
     # The same as `allocate`, with every byte zero. That is only a valid `T` if
     # `T` treats all-zero bits as a value, so the elements must otherwise still
@@ -260,7 +260,7 @@ sup Alloc {
   }
 
   !package !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun deallocate[T](&self, ptr: NonNull[T], n: USize = 1_uz) -> Void {
     # Free storage that `allocate[T](n)` or `reallocate` returned. The values in
     # it are not dropped; the caller must have dropped them already.
@@ -273,7 +273,7 @@ sup Alloc {
   }
 
   !package !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun reallocate[T](&self, ptr: &mut NonNull[T], old_n: USize, new_n: USize)
   -> Res[Void, AllocErr] {
     # Resize storage from `old_n` to `new_n` values, updating `ptr` in place.
@@ -301,7 +301,7 @@ cls GlobalAlloc {
 
 sup GlobalAlloc ext Alloc {
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun alloc_bytes(&self, layout: Layout) -> Res[NonNull[U8], AllocErr] {
     # `malloc`. It takes no alignment, so `layout.align` is ignored: `malloc`
     # aligns for any fundamental type.
@@ -315,7 +315,7 @@ sup GlobalAlloc ext Alloc {
   }
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun free_bytes(&self, ptr: NonNull[U8], layout: Layout) -> Void {
     # `free`, which recovers the block size itself, so `layout` is ignored.
     # @let ptr: The block to free.
@@ -325,7 +325,7 @@ sup GlobalAlloc ext Alloc {
   }
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun alloc_bytes_zeroed(&self, layout: Layout) -> Res[NonNull[U8], AllocErr] {
     # `calloc`, which can hand out pages the os has already zeroed instead of
     # writing zeroes. Alignment is ignored, as for `alloc_bytes`.
@@ -339,7 +339,7 @@ sup GlobalAlloc ext Alloc {
   }
 
   !inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun realloc_bytes(&self, ptr: NonNull[U8], old_layout: Layout,
     new_layout: Layout) -> Res[NonNull[U8], AllocErr] {
     # `realloc`, which grows or shrinks in place when it can, and otherwise

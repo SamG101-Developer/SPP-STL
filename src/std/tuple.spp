@@ -8,7 +8,7 @@ use std::hash::Hasher
 use std::io::StreamErr
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls TupLike {
   # The `TupLike` is a non-generic marker trait, that allows any tyuple type to
   # be used, without having to provide generics that cause monomorphization.
@@ -17,7 +17,7 @@ cls TupLike {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Tup[..Items] { }
 
 sup [..Items] Tup[Items] ext TupLike { }
@@ -31,14 +31,14 @@ sup [..Items: Copy] Tup[Items] ext Copy {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Pair[K, V] {
   !public key: K
   !public val: V
 }
 
 sup [..Items: Format] Tup[Items] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a tuple as `(a, b, c)`, or `(a,)` for one element like its literal,
     # the placeholder's spec applying to each element. `&..self` passes each
@@ -53,7 +53,7 @@ sup [..Items: Format] Tup[Items] ext Format {
 }
 
 sup [K: Clone, V: Clone] Pair[K, V] ext Clone {
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun clone(&self) -> Self {
     # A pair of a clone of the key and a clone of the value.
 
@@ -62,7 +62,7 @@ sup [K: Clone, V: Clone] Pair[K, V] ext Clone {
 }
 
 sup [K: Format, V: Format] Pair[K, V] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format a pair as `Pair(key, val)`, the placeholder's spec applying to the
     # key and the value.
@@ -78,7 +78,7 @@ sup [K: Format, V: Format] Pair[K, V] ext Format {
 
 sup [..Items: Hash] Tup[Items] ext Hash {
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun hash[H: Hasher](&self, state: &mut H) -> Void {
     # Feed each element in order. `&..self` passes each one as a borrow, so none
     # is moved out of `&self`.
@@ -89,7 +89,7 @@ sup [..Items: Hash] Tup[Items] ext Hash {
 
 sup [K: Hash, V: Hash] Pair[K, V] ext Hash {
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun hash[H: Hasher](&self, state: &mut H) -> Void {
     # Feed the key, then the value.
 

@@ -30,7 +30,7 @@ type SizedIntegerUnsigned[cmp w: U32] = SizedInteger[w, false]
 
 sup [cmp w: U32] SizedIntegerUnsigned[w] ext Add {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun add(self, that: Self) -> Self {
     ret intrinsics::uadd(self, that)
   }
@@ -38,7 +38,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] ext Add {
 
 sup [cmp w: U32] SizedIntegerUnsigned[w] ext AddAssign {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun add_assign(&mut self, that: Self) -> Void {
     intrinsics::uadd_assign(self, that)
   }
@@ -46,7 +46,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] ext AddAssign {
 
 sup [cmp w: U32] SizedIntegerUnsigned[w] ext Sub {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun sub(self, that: Self) -> Self {
     ret intrinsics::usub(self, that)
   }
@@ -54,7 +54,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] ext Sub {
 
 sup [cmp w: U32] SizedIntegerUnsigned[w] ext SubAssign {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun sub_assign(&mut self, that: Self) -> Void {
     intrinsics::usub_assign(self, that)
   }
@@ -62,7 +62,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] ext SubAssign {
 
 sup [cmp w: U32] SizedIntegerUnsigned[w] ext Mul {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun mul(self, that: Self) -> Self {
     ret intrinsics::umul(self, that)
   }
@@ -70,7 +70,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] ext Mul {
 
 sup [cmp w: U32] SizedIntegerUnsigned[w] ext MulAssign {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun mul_assign(&mut self, that: Self) -> Void {
     intrinsics::umul_assign(self, that)
   }
@@ -102,7 +102,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] ext RemAssign[Rhs=Self] {
 
 sup [cmp w: U32] SizedIntegerUnsigned[w] ext BitShr[Rhs=U32] {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun bit_shr(self, that: U32) -> Self {
     # Logical: zeros are shifted in at the top.
     ret intrinsics::bit_shr(self, that)
@@ -111,7 +111,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] ext BitShr[Rhs=U32] {
 
 sup [cmp w: U32] SizedIntegerUnsigned[w] ext BitShrAssign[Rhs=U32] {
   !always_inline
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   cmp fun bit_shr_assign(&mut self, that: U32) -> Void {
     intrinsics::bit_shr_assign(self, that)
   }
@@ -551,7 +551,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] {
 }
 
 sup [cmp w: U32] SizedIntegerUnsigned[w] ext Format {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun fmt(&self, formatter: &mut Formatter) -> Res[Void, StreamErr] {
     # Format an unsigned integer in the spec's radix. The digits are written
     # backwards from the end of a buffer large enough for the widest integer in
@@ -587,7 +587,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] {
   # generic argument (E2), so `TryFrom[&StrView]` cannot be written.
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun try_from(text: &StrView) -> Opt[Self] {
     # Parse decimal text, as `from_str_radix` with a radix of 10.
     # @let text: The text to parse.
@@ -597,7 +597,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun from_str_radix(text: &StrView, radix: U32) -> Opt[Self] {
     # Parse an optional `+` then one or more digits, `0-9` then `a-z` in either
     # case. There is no `-`, prefix (`0x`), separator or whitespace.
@@ -620,7 +620,7 @@ sup [cmp w: U32] SizedIntegerUnsigned[w] {
 
 sup [cmp w: U32] SizedIntegerUnsigned[w] ext Hash {
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun hash[H: Hasher](&self, state: &mut H) -> Void {
     # Feed the integer through the hasher's writer for its width, so a fast
     # hasher packs it rather than hashing its bytes. `U256` goes in as four

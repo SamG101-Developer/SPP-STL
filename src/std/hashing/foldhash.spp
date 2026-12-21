@@ -27,7 +27,7 @@ use std::hashing::ops::shared_seeds_from
 # `std::hashing::ops`.
 
 !public
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 cls SharedSeed {
   # The six 64-bit seeds a `FastHasher` mixes its input with, shared by every
   # hasher a `RandomState` or `FixedState` builds. `fixed()` gives foldhash's
@@ -40,7 +40,7 @@ cls SharedSeed {
 sup SharedSeed ext Copy { }
 
 sup SharedSeed ext Clone {
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun clone(&self) -> Self {
     # Six seeds; a clone is a copy.
 
@@ -51,7 +51,7 @@ sup SharedSeed ext Clone {
 sup SharedSeed {
   !public
   !inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun from_u64(seed: U64) -> SharedSeed {
     # Expands one seed into six. The same seed always gives the same six.
     # @let seed: The seed to expand.
@@ -62,7 +62,7 @@ sup SharedSeed {
 
   !public
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun fixed() -> SharedSeed {
     # The fixed seeds foldhash uses for its deterministic hashers.
     # @ret: The shared seeds.
@@ -73,7 +73,7 @@ sup SharedSeed {
 }
 
 !public
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 cls FastHasher {
   # The default hasher: foldhash's "fast" variant (see `std::hashing::ops`).
   # Integers are packed into a 128-bit sponge and folded into the accumulator
@@ -97,7 +97,7 @@ cls FastHasher {
 sup FastHasher {
   !public
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun with_seed(per_hasher_seed: U64, shared_seed: &SharedSeed) -> FastHasher {
     # Builds a hasher whose running state starts at `per_hasher_seed`. Two
     # hashers with the same seeds give the same hashes for the same input.
@@ -206,7 +206,7 @@ sup FastHasher ext Hasher {
 }
 
 !public
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 cls RandomState {
   # The default `BuildHasher` for hash maps and sets: `FastHasher`s seeded from
   # the operating system's random source, freshly for each `RandomState`, so two
@@ -222,7 +222,7 @@ cls RandomState {
 sup RandomState ext Copy { }
 
 sup RandomState ext Clone {
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun clone(&self) -> Self {
     # A clone hashes exactly as the original does (same seeds), which a cloned
     # map relies on: its entries stay in the same slots.
@@ -234,7 +234,7 @@ sup RandomState ext Clone {
 sup RandomState {
   !public
   !inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun new() -> RandomState {
     # Draws one 64-bit seed from the operating system and expands it into the
     # per-hasher seed and the six shared seeds. That is one system call per
@@ -253,7 +253,7 @@ sup RandomState {
 
   !public
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun build_hasher(&self) -> FastHasher {
     # A hasher seeded from this state. Every hasher it builds starts the same.
     # @ret: The new hasher.
@@ -280,7 +280,7 @@ sup RandomState ext BuildHasher {
 }
 
 !public
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 cls FixedState {
   # A `BuildHasher` whose hashes are the same in every map and every run of the
   # same build: `FastHasher`s seeded from a fixed seed with foldhash's fixed
@@ -294,7 +294,7 @@ cls FixedState {
 sup FixedState ext Copy { }
 
 sup FixedState ext Clone {
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun clone(&self) -> Self {
     # A clone hashes exactly as the original does.
 
@@ -305,7 +305,7 @@ sup FixedState ext Clone {
 sup FixedState {
   !public
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun new() -> FixedState {
     # The fixed state foldhash's `FixedState::default()` gives.
     # @ret: The new state.
@@ -315,7 +315,7 @@ sup FixedState {
 
   !public
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun with_seed(seed: U64) -> FixedState {
     # A fixed state from a chosen seed, as foldhash's `FixedState::with_seed`.
     # @let seed: The seed. Different seeds give unrelated hashes.
@@ -326,7 +326,7 @@ sup FixedState {
 
   !public
   !always_inline
-  !versioned(base="1.1.0", new="1.1.0")
+  !versioned(base="0.10.0", new="0.10.0")
   fun build_hasher(&self) -> FastHasher {
     # A hasher seeded from this state. Every hasher it builds starts the same.
     # @ret: The new hasher.

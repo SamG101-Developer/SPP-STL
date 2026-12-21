@@ -7,7 +7,7 @@ use std::mem::pointer::NonNull
 
 !public !always_inline
 !intrinsic(name="std.mem.ops.size_of")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cmp fun size_of[T]() -> USize {
   # Returns the size of a type at compile time. This is a sum of the fields of
   # the type, including alignment padding, with special type handling internal
@@ -19,7 +19,7 @@ cmp fun size_of[T]() -> USize {
 
 !public !inline
 !intrinsic(name="std.mem.ops.size_of_val")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun size_of_val[T](value: &T) -> USize {
   # Handles heap size checking for types that are not known at compiletime. This
   # is typically used for vectors or strings as they can be dynamically sized,
@@ -32,7 +32,7 @@ fun size_of_val[T](value: &T) -> USize {
 
 !public !always_inline
 !intrinsic(name="std.mem.ops.align_of")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cmp fun align_of[T]() -> USize {
   # Returns the alignment of a type at compile time. This is a compiletime
   # function, as type information is all known at compile time. The alignment of
@@ -45,7 +45,7 @@ cmp fun align_of[T]() -> USize {
 
 !public !inline
 !intrinsic(name="std.mem.ops.align_of_val")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun align_of_val[T](value: &T) -> USize {
   # Returns the alignment of a value at runtime. This is just the runtime
   # equivalent of align_of, and is typically used for dynamically sized types.
@@ -56,7 +56,7 @@ fun align_of_val[T](value: &T) -> USize {
 
 !public !always_inline
 !intrinsic(name="std.mem.ops.needs_drop")
-!versioned(base="1.1.0", new="1.1.0")
+!versioned(base="0.10.0", new="0.10.0")
 cmp fun needs_drop[T]() -> Bool {
   # Returns whether dropping a value of the type runs any code, at compile time.
   # It is `false` for a type with no drop of its own whose fields and elements
@@ -73,7 +73,7 @@ cmp fun needs_drop[T]() -> Bool {
 
 !package !always_inline
 !intrinsic(name="std.mem.ops.mem_set")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun mem_set[T](dest: &mut NonNull[T], value: U8, n: USize, dest_index: USize = 0_uz) -> Void {
   # Writes a byte value into a block of memory. This is typically used for
   # zeroing out memory, or setting it to a specific value. Whilst this might be
@@ -97,7 +97,7 @@ fun mem_set[T](dest: &mut NonNull[T], value: U8, n: USize, dest_index: USize = 0
 fun transmute[A, B](a: A) -> B { }
 
 !package !always_inline
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun mem_cmp[T](a: &NonNull[T], b: &NonNull[T], n: USize) -> S32 {
   # Compares two blocks of memory. This is typically used for comparing values,
   # or for comparing the contents of two references. Whilst this might be
@@ -121,7 +121,7 @@ fun mem_cmp[T](a: &NonNull[T], b: &NonNull[T], n: USize) -> S32 {
 
 !package !always_inline
 !intrinsic(name="std.mem.ops.mem_copy")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun mem_copy[T](dest: &mut NonNull[T], src: &NonNull[T], n: USize, dest_index: USize = 0_uz, src_index: USize = 0_uz) -> Void {
   # Copies a block of memory from one location to another. This is typically
   # used for copying values, or for moving values out of a reference. Whilst
@@ -140,7 +140,7 @@ fun mem_copy[T](dest: &mut NonNull[T], src: &NonNull[T], n: USize, dest_index: U
 
 !public
 !always_inline
-!versioned(base="1.0.0", new="1.1.0")
+!versioned(base="0.9.0", new="0.10.0")
 fun swap[T](a: &mut T, b: &mut T) -> Void {
   # Swaps the values of two mutable references. Both values are read before
   # either is written, so nothing stands in for either mid-way and nothing is
@@ -158,7 +158,7 @@ fun swap[T](a: &mut T, b: &mut T) -> Void {
 
 !public
 !always_inline
-!versioned(base="1.0.0", new="1.1.0")
+!versioned(base="0.9.0", new="0.10.0")
 fun replace[T](dest: &mut T, src: T) -> T {
   # Replaces the value of a mutable reference with a new value, returning the
   # old value. This is safe because the desintation mutable borrow will always
@@ -177,7 +177,7 @@ fun replace[T](dest: &mut T, src: T) -> T {
 
 !public
 !intrinsic(name="std.mem.ops.drop")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun drop[T](val: T) -> Void {
   # Drops a value now rather than where its owner ends: a lock guard released
   # before a long computation, or a large buffer freed before a loop. What it
@@ -189,7 +189,7 @@ fun drop[T](val: T) -> Void {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun copy[T: Copy](src: &T) -> T {
   # Convenience function for copying a value out of a reference. This is only
   # available for types that extend the `Copy` type, which indicates that they

@@ -4,7 +4,7 @@ use std::llvm::always_inline
 
 !public !always_inline
 !intrinsic(name="std.hints.black_box")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun black_box[T](value: T) -> T {
   # Returns `value` unchanged, but hides it from the optimiser: the compiler
   # must assume the value is read and may have been changed in ways it cannot
@@ -21,7 +21,7 @@ fun black_box[T](value: T) -> T {
 
 !public !always_inline
 !intrinsic(name="std.hints.black_box_ref")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 fun black_box[T](value: &T) -> Void {
   # Hides a borrowed value from the optimiser: the compiler must assume the
   # value behind the borrow is read here, and may have been changed in ways it
@@ -38,7 +38,7 @@ fun black_box[T](value: &T) -> Void {
 
 !public !always_inline
 !intrinsic(name="std.hints.likely")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cmp fun likely(condition: Bool) -> Bool {
   # Returns `condition` unchanged, and tells the optimiser it is expected to be
   # `true`, so the code taken when it is true is laid out as the fast path. The
@@ -53,7 +53,7 @@ cmp fun likely(condition: Bool) -> Bool {
 
 !public !always_inline
 !intrinsic(name="std.hints.unlikely")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cmp fun unlikely(condition: Bool) -> Bool {
   # Returns `condition` unchanged, and tells the optimiser it is expected to be
   # `false`, so the code taken when it is true is moved off the fast path - an
@@ -65,7 +65,7 @@ cmp fun unlikely(condition: Bool) -> Bool {
 
 !public !always_inline
 !intrinsic(name="std.hints.cold_path")
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cmp fun cold_path() -> Void {
   # Tells the optimiser that the code reaching this call is rarely run, so the
   # branches leading to it are moved off the fast path - an error or a rare

@@ -2,7 +2,7 @@ use std::annotations::versioned
 use std::threading::thread::ThreadErr
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls Barrier {
   # The `Barrier` class is a parallelization primitive that allows multiple
   # threads to synchronize at a certain point in their execution. It is
@@ -19,7 +19,7 @@ cls Barrier {
 
 sup Barrier {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new(total: U64) -> Res[Barrier, ThreadErr] {
     # The `new` function creates a new `Barrier` instance with the specified
     # total number of threads. It initializes the barrier using the sppc
@@ -38,7 +38,7 @@ sup Barrier {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun wait(&self) -> Res[Void, ThreadErr] {
     # The `wait` function is called by threads to wait at the barrier. It blocks
     # the calling thread until the specified number of threads have called
@@ -57,7 +57,7 @@ sup Barrier {
 }
 
 sup Barrier ext std::ops::drop::Drop {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # Discard the barrier, releasing the underlying resources. A failed destroy
     # (threads still waiting on it) aborts.

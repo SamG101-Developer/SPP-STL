@@ -3,7 +3,7 @@ use std::ops::drop::Drop
 use std::threading::thread::ThreadErr
 
 !public !zero_type
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls TimedOut {
   # The `TimedOut` type is a zero sized type yielded by
   # `Mutex.lock_when_timeout` to indicate that the deadline elapsed before the
@@ -13,7 +13,7 @@ cls TimedOut {
 }
 
 !public
-!versioned(base="1.0.0", new="1.0.0")
+!versioned(base="0.9.0", new="0.9.0")
 cls CondVar {
   # A `CondVar` is a notification primitive that lets threads block until
   # another thread signals that some condition over shared state may have
@@ -32,7 +32,7 @@ cls CondVar {
 
 sup CondVar {
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun new() -> Res[CondVar, ThreadErr] {
     # The `new` function creates a new `CondVar` instance. It initializes the
     # condition variable using the sppc threading API and returns a `Res` type
@@ -50,7 +50,7 @@ sup CondVar {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun signal_one(&self) -> Res[Void, ThreadErr] {
     # Wake up one thread waiting on the condition variable. This function will
     # unblock one of the threads that are currently waiting on the condition
@@ -67,7 +67,7 @@ sup CondVar {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun signal_all(&self) -> Res[Void, ThreadErr] {
     # Wake up all threads waiting on the condition variable. This function will
     # unblock all of the threads that are currently waiting on the condition
@@ -84,7 +84,7 @@ sup CondVar {
   }
 
   !public
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun destroy(self) -> Res[Void, ThreadErr] {
     # Destroy the condition variable, consuming it and reporting whether the
     # destroy succeeded. This is the fallible consumer; `drop` is the same thing
@@ -101,7 +101,7 @@ sup CondVar {
 }
 
 sup CondVar ext Drop {
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="0.9.0", new="0.9.0")
   fun drop(self) -> Void {
     # Destroy the condition variable, aborting if the destroy fails (a thread is
     # still waiting on it). `destroy` returns the error instead.
