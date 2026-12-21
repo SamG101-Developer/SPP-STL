@@ -1,7 +1,10 @@
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::cast::TryFrom
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::ops::eq::Eq
 use std::ops::ord::Ord
@@ -197,5 +200,15 @@ sup Char ext Format {
     let text = Str::from(self@)
     formatter.pad(&text)
     ret Pass[Void]()
+  }
+}
+
+sup Char ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the character's code point as a `U32`.
+
+    state.write_u32(self.code_point())
   }
 }

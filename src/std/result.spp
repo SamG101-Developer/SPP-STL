@@ -1,6 +1,9 @@
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::ops::drop::Drop
 use std::ops::eq::Eq
@@ -852,5 +855,25 @@ sup Res[Void, Void] ext Format {
 
     formatter.write_str("Fail(())")
     ret Pass[Void]()
+  }
+}
+
+sup [T: Hash, E: Hash] Res[T, E] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed which case it is, `Pass` as the `U8` 0 and `Fail` as 1, then the
+    # value or error, so a `Pass` and a `Fail` of equal contents do not meet.
+
+    case self of {
+      is Pass(&val as value) {
+        state.write_u8(0_u8)
+        value.hash(state)
+      }
+      is Fail(&err as error) {
+        state.write_u8(1_u8)
+        error.hash(state)
+      }
+    }
   }
 }

@@ -1,6 +1,9 @@
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 
 !public
@@ -60,5 +63,27 @@ sup [K: Format, V: Format] Pair[K, V] ext Format {
     let val = self.val.fmt(&mut formatter)
     formatter.write_str(")")
     ret val
+  }
+}
+
+sup [..Items: Hash] Tup[Items] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed each element in order. `&..self` passes each one as a borrow, so none
+    # is moved out of `&self`.
+
+    std::hash::hash_tuple_elements(state, &..self)
+  }
+}
+
+sup [K: Hash, V: Hash] Pair[K, V] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the key, then the value.
+
+    self.key.hash(&mut state)
+    self.val.hash(state)
   }
 }

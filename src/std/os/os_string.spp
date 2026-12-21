@@ -1,11 +1,14 @@
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::clone::Clone
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
+use std::range::Range
 use std::mem::pointer::NonNull
 use std::ops::eq::Eq
-use std::range::Range
 
 !public
 !versioned(base="1.0.0", new="1.0.0")
@@ -38,8 +41,8 @@ sup OsStr {
   !public
   !versioned(base="1.0.0", new="1.0.0")
   fun from(text: &StrView) -> OsStr {
-    # An `OsStr` of the same text. UTF-8 is valid on every platform (it is
-    # WTF-8 with no lone surrogates), so the bytes are copied as they are.
+    # An `OsStr` of the same text. UTF-8 is valid on every platform (it is WTF-8
+    # with no lone surrogates), so the bytes are copied as they are.
     # @let text: The text to copy.
     # @ret: A new `OsStr` holding `text`.
 
@@ -49,8 +52,8 @@ sup OsStr {
   !package
   !versioned(base="1.0.0", new="1.0.0")
   fun new_with_capacity(cap: USize) -> OsStr {
-    # An empty `OsStr` with room for `cap` bytes, for sppc to write a
-    # terminated name into (then read back with `from_c_str`).
+    # An empty `OsStr` with room for `cap` bytes, for sppc to write a terminated
+    # name into (then read back with `from_c_str`).
     # @let cap: The room, in bytes, terminator included.
     # @ret: A new empty `OsStr` with at least that capacity.
 
@@ -230,5 +233,18 @@ sup OsStr ext Format {
     let text = self.to_str_lossy()
     formatter.pad(&text)
     ret Pass[Void]()
+  }
+}
+
+sup OsStr ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed it as its bytes, as a `Vec[U8]` hashes: the length, then the bytes in
+    # one `write`. Equality compares the bytes, and an OS string may hold any of
+    # them (0xff included, on Unix), so it cannot end with `write_str`'s marker.
+    # The length first keeps two strings written one after the other apart.
+
+    std::hash::hash_byte_elements(state, &self.bytes)
   }
 }

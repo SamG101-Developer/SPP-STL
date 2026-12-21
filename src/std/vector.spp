@@ -1,5 +1,6 @@
 use std::annotations::intrinsic
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::llvm::cold
 use std::llvm::no_inline
 use std::allocator::Alloc
@@ -9,6 +10,8 @@ use std::allocator::GlobalAlloc
 use std::clone::Clone
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::iterator::FromIterator
 use std::iterator::Iterator
@@ -786,5 +789,28 @@ sup [T: Format, A: Alloc] Vec[T, A] ext Format {
     # element.
 
     ret format::format_elements(formatter, self)
+  }
+}
+
+sup [T: Hash, A: Alloc] Vec[T, A] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the length, then each element. `Arr` and `View` hash the same way, so
+    # a `Vec` key is found by a `&View` of the same elements.
+
+    std::hash::hash_elements(state, self)
+  }
+}
+
+sup [A: Alloc] Vec[U8, A] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the length, then the bytes in one `write`. This narrower block is
+    # chosen over the generic `Vec[T]` one, inside generic code too. `Arr[U8,
+    # n]` and `View[U8]` hash the same way.
+
+    std::hash::hash_byte_elements(state, self)
   }
 }

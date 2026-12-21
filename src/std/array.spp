@@ -1,15 +1,18 @@
 use std::annotations::intrinsic
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::allocator::Alloc
 use std::allocator::GlobalAlloc
 use std::allocator::Layout
 use std::clone::Clone
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::iterator::Iterator
-use std::mem::pointer::NonNull
 use std::range::Range
+use std::mem::pointer::NonNull
 use std::num::bases::One
 use std::num::bases::Zero
 use std::ops::add::Add
@@ -104,8 +107,8 @@ sup [T: Clone, cmp n: USize] Arr[T, n] ext Clone {
   fun clone(&self) -> Self {
     # Clones each element into a new array. The array starts zero-filled, and
     # each clone is written into its slot through a pointer, so the zeroed bytes
-    # are never dropped as if they were a `T` (fatal for an `Rc` or `Single`).
-    # A bytewise copy would share any heap memory the elements own.
+    # are never dropped as if they were a `T` (fatal for an `Rc` or `Single`). A
+    # bytewise copy would share any heap memory the elements own.
     # @ret: The independent copy.
 
     let mut out = Self()
@@ -189,8 +192,9 @@ sup [T, cmp n: USize] Arr[T, n] {
   !versioned(base="1.0.0", new="1.0.0")
   fun uninit() -> Self {
     # An array whose elements are not initialised, as `new` but for any `T`: for
-    # `from_fn` (and std code like it) to write every slot of with `NonNull.write`
-    # before anything reads, or drops, one. Never dropped as it is.
+    # `from_fn` (and std code like it) to write every slot of with
+    # `NonNull.write` before anything reads, or drops, one. Never dropped as it
+    # is.
   }
 
   !public
@@ -232,8 +236,29 @@ sup [T, cmp n: USize] Arr[T, n] {
 sup [T, cmp n: USize, cmp m: USize] Arr[T, n] ext Add[Arr[T, m], Arr[T, n + m]] {
   fun add(self, that: Arr[T, m]) -> Arr[T, n + m] {
     # The inverse of `split_at`: both arrays move whole into one C-layout pair,
-    # which has no padding (both halves have T's alignment), so it is exactly
-    # an `Arr[T, n + m]`. Nothing is copied or dropped per element.
+    # which has no padding (both halves have T's alignment), so it is exactly an
+    # `Arr[T, n + m]`. Nothing is copied or dropped per element.
     ret std::mem::ops::transmute[B=Arr[T, n + m]](ArrParts[T, n, m](head=self, tail=that))
+  }
+}
+
+sup [T: Hash, cmp n: USize] Arr[T, n] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the length, then each element, as `Vec` and `View` do.
+
+    std::hash::hash_elements(state, self)
+  }
+}
+
+sup [cmp n: USize] Arr[U8, n] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the length, then the bytes in one `write`, as `Vec[U8]` and
+    # `View[U8]` do.
+
+    std::hash::hash_byte_elements(state, self)
   }
 }

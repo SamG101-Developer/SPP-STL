@@ -1,11 +1,14 @@
 use std::annotations::intrinsic
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::allocator::Alloc
 use std::allocator::GlobalAlloc
 use std::cffi::CRefBytePtr
 use std::clone::Clone
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::range::Range
 use std::string_view::Utf8Err
@@ -107,8 +110,8 @@ sup Str {
     # it can still be passed on afterwards. A c library promises nothing about
     # the encoding, so the bytes are checked, as `from_utf8` does; use
     # `from_c_str_lossy` to take them as they come. Nothing checks that the
-    # bytes are nul-terminated or still alive: that is the c library's
-    # contract. The counterpart of `StrView::to_c_str`.
+    # bytes are nul-terminated or still alive: that is the c library's contract.
+    # The counterpart of `StrView::to_c_str`.
     # @let ptr: A pointer to the first byte of a nul-terminated sequence.
     # @ret: An owned copy of the bytes before the terminator, or the `Utf8Err`
     #   of the first invalid sequence when they are not valid UTF-8.
@@ -296,8 +299,8 @@ sup [A: Alloc] Str[A] {
     # The `from_utf8_lossy` method copies `bytes` into a new `Str`, with each
     # invalid sequence replaced by U+FFFD, as Rust's `String::from_utf8_lossy`
     # does: a sequence cut short at the end is one replacement, and any other
-    # invalid sequence is one replacement per `Utf8Err::error_len` bytes.
-    # Valid UTF-8 comes through unchanged.
+    # invalid sequence is one replacement per `Utf8Err::error_len` bytes. Valid
+    # UTF-8 comes through unchanged.
     # @let bytes: The raw bytes to copy.
     # @let ?alloc: An optional allocator instance for the new string's memory.
     # @ret: A new `Str` of the valid parts of `bytes`, with a U+FFFD for each
@@ -749,15 +752,15 @@ sup [A: Alloc and Clone] Str[A] ext Mul[S32] {
 fun first_utf8_err(bytes: &View[U8]) -> Opt[Utf8Err] {
   # The first sequence in `bytes` that is not well-formed UTF-8, if any.
   # Validation walks the bytes one sequence at a time: the leading byte's range
-  # picks the sequence length (1-4 bytes), and every continuation byte must
-  # fall in `0x80..=0xbf`. The second byte of 3- and 4-byte sequences is
-  # additionally range-checked against the specific leading byte, to reject
-  # overlong encodings (`0xe0 0x80 ..`), UTF-16 surrogates smuggled through as
-  # UTF-8 (`0xed 0xa0..0xbf ..`), and code points past the Unicode maximum of
+  # picks the sequence length (1-4 bytes), and every continuation byte must fall
+  # in `0x80..=0xbf`. The second byte of 3- and 4-byte sequences is additionally
+  # range-checked against the specific leading byte, to reject overlong
+  # encodings (`0xe0 0x80 ..`), UTF-16 surrogates smuggled through as UTF-8
+  # (`0xed 0xa0..0xbf ..`), and code points past the Unicode maximum of
   # `0x10ffff` (`0xf4 0x90.. ..`).
   # @let bytes: The raw bytes to validate.
-  # @ret: `None` if `bytes` is valid UTF-8, or a `Utf8Err` describing the
-  #   byte index and length of the first invalid sequence found.
+  # @ret: `None` if `bytes` is valid UTF-8, or a `Utf8Err` describing the byte
+  #   index and length of the first invalid sequence found.
 
   let mut idx = 0_uz
   loop idx < bytes.len() {
@@ -823,4 +826,15 @@ fun first_utf8_err(bytes: &View[U8]) -> Opt[Utf8Err] {
   }
 
   ret None
+}
+
+sup [A: Alloc] Str[A] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the text through `write_str`, exactly as `StrView` does, so a `Str`
+    # key is found by a `&StrView`, whatever the allocator.
+
+    state.write_str(self)
+  }
 }

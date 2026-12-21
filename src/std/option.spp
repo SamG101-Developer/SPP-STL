@@ -1,6 +1,9 @@
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::ops::drop::Drop
 use std::ops::eq::Eq
@@ -876,5 +879,24 @@ sup Opt[Void] ext Format {
 
     formatter.write_str("Some(())")
     ret Pass[Void]()
+  }
+}
+
+sup [T: Hash] Opt[T] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed which case it is, `None` as the `U8` 0 and `Some` as 1, then the
+    # value of a `Some`, so `None` and `Some` of a value that writes nothing do
+    # not meet.
+
+    case self of {
+      is Some(&val as value) {
+        state.write_u8(1_u8)
+        value.hash(state)
+        ret
+      }
+    }
+    state.write_u8(0_u8)
   }
 }

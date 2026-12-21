@@ -1,5 +1,8 @@
 use std::annotations::intrinsic
 use std::annotations::versioned
+use std::llvm::always_inline
+use std::hash::Hash
+use std::hash::Hasher
 use std::iterator::Iterator
 use std::mem::pointer::NonNull
 use std::ops::eq::Eq
@@ -384,8 +387,8 @@ sup StrView {
   !public
   !versioned(base="1.0.0", new="1.0.0")
   fun starts_with(&self, needle: Char) -> Bool {
-    # The `starts_with` method, for one character: whether this `StrView`
-    # begins with `needle`, without making a string of it to compare against.
+    # The `starts_with` method, for one character: whether this `StrView` begins
+    # with `needle`, without making a string of it to compare against.
     # @let needle: The character to look for at the start.
     # @ret: Whether the first character is `needle`.
 
@@ -1052,5 +1055,16 @@ fun reverse_range(bytes: &mut View[U8], from: USize, upto: USize) -> Void {
     bytes[mut r]@ = held
     l += 1_uz
     r -= 1_uz
+  }
+}
+
+sup StrView ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the text through `write_str`, which ends it unambiguously. `Str`
+    # hashes the same way, so a `Str` key is found by a `&StrView`.
+
+    state.write_str(self)
   }
 }

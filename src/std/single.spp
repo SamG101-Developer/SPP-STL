@@ -1,11 +1,14 @@
 use std::annotations::intrinsic
 use std::annotations::smart_pointer
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::allocator::Alloc
 use std::allocator::AllocErr
 use std::allocator::GlobalAlloc
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::mem::pointer::NonNull
 use std::ops::drop::Drop
@@ -239,5 +242,16 @@ sup [T: Format, A: Alloc] Single[T, A] ext Format {
     # whole spec applies to the value.
 
     ret self.get_ref().fmt(formatter)
+  }
+}
+
+sup [T: Hash, A: Alloc] Single[T, A] ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed the value it owns, as if it were not boxed: a `Single[T]` hashes as
+    # its `T` does.
+
+    self.get_ref().hash(state)
   }
 }

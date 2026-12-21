@@ -1,9 +1,12 @@
 use std::annotations::intrinsic
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::llvm::inline
 use std::clone::Clone
 use std::format::Format
 use std::format::Formatter
+use std::hash::Hash
+use std::hash::Hasher
 use std::io::StreamErr
 use std::num::bases::Zero
 use std::num::sized_floating_point::SizedFloatingPoint
@@ -198,5 +201,15 @@ sup Bool ext Format {
 
     formatter.pad(case self@ { "true" } else { "false" })
     ret Pass[Void]()
+  }
+}
+
+sup Bool ext Hash {
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  fun hash[H: Hasher](&self, state: &mut H) -> Void {
+    # Feed `false` as the `U8` 0 and `true` as 1.
+
+    state.write_u8(U8::from(self@))
   }
 }
