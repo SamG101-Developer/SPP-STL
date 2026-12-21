@@ -67,7 +67,7 @@ cls Str[A: Alloc=GlobalAlloc] {
   #   allocator type if they need custom memory management behavior. Using
   #   stateful allocators is supported, because the `Vec` composes a `RawBuf`,
   #   that cans store allocators. The allocator instance must be passed in at
-  #   the constuction of the string.
+  #   the construction of the string.
   # @let bytes: The internal representation of the string as a vector of bytes.
 
   !package bytes: Vec[U8, A]
@@ -77,9 +77,9 @@ sup Str {
   !public
   !versioned(base="0.9.0", new="0.9.0")
   fun new() -> Str {
-    # The `new` method create a new insteance of the `Str` type on the heap,
+    # The `new` method creates a new instance of the `Str` type on the heap,
     # using the global allocator. This prevents it having to be specified every
-    # time a string is made, liks `Str::new_in(GlobalAlloc)`.
+    # time a string is made, like `Str::new_in(GlobalAlloc)`.
     # @ret: A new empty `Str` instance.
 
     # Forward to the more general `new_in` method,
@@ -353,7 +353,7 @@ sup [A: Alloc] Str[A] {
     # The `append_str` method appends the contents of another string view to the
     # end of this string. This involves copying the bytes from the provided
     # string view into the internal vector of this string. This method allows
-    # for efficient concatenation of strings. Because `Str` can foward to
+    # for efficient concatenation of strings. Because `Str` can forward to
     # `StrView`, this method can also be used to append the contents of another
     # `Str` instance.
     # @let other: A reference to a `StrView` that contains the string data to be

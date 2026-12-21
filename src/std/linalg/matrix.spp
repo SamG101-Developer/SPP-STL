@@ -159,7 +159,7 @@ sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
 
   !package
   fun col_view(&self, j: USize) -> MatrixView[T, n, 1_uz] {
-    # A col view is a strude view over an enture col, ie set the "c" to 1 and
+    # A col view is a strided view over an entire col, ie set the "c" to 1 and
     # the number of rows 2r" to the existing number of rows. This allows public
     # facing functions to yield borrows of the views.
     # @let j: The column to view over.
@@ -192,11 +192,11 @@ sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
   !package
   fun transposed_view(&self) -> MatrixView[T, m, n] {
     # The same elements with the strides swapped: `(i, j)` here is `(j, i)`
-    # there. This is a mtrix-wide view so none of the other configs need to
+    # there. This is a matrix-wide view so none of the other configs need to
     # change, everything is just reflected.
     # @ret: The view flipped diagonally.
 
-    # Call the strided view will "m" and "n" flipped, and the strides inversed
+    # Call the strided view with "m" and "n" flipped, and the strides reversed
     # to cover the whole matrix but inverted.
     ret MatrixView[T, m, n](
       pointer=self.pointer, row_stride=self.col_stride, col_stride=self.row_stride)
@@ -294,7 +294,7 @@ sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
     # immutably.
     # @ret: The immutable borrow over the transposition.
 
-    # Wrap the generalised tranpose view in aim mutable borrow, and yield from
+    # Wrap the generalised transpose view in an immutable borrow, and yield from
     # this coroutine.
     let view = self.transposed_view()
     gen &view
@@ -305,7 +305,7 @@ sup [T, cmp n: USize, cmp m: USize] MatrixView[T, n, m] {
     # The public accessor to view a transposition of the entire matrix mutably.
     # @ret: The mutable borrow over the transposition.
 
-    # Wrap the generalised tranpose view in a mutable borrow, and yield from
+    # Wrap the generalised transpose view in a mutable borrow, and yield from
     # this coroutine.
     let mut view = self.transposed_view()
     gen &mut view
@@ -435,7 +435,7 @@ sup [T, cmp n: USize, cmp m: USize] Matrix[T, n, m] {
     # Create a matrix from the cols. This required pretending the columns are
     # rows, creating an incorrect matrix, and then transposing it to be correct.
     # @let cols: The columns arrays.
-    # @ret: The matrix wsith the columns loaded in.
+    # @ret: The matrix with the columns loaded in.
 
     # Wrap the rows, transpose the matrix and return it.
     ret Matrix[T, m, n]::from_rows(cols).into_transposed()
@@ -549,7 +549,7 @@ sup [T: Zero, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Zero {
   }
 
   fun is_zero(&self) -> Bool {
-    # A matrix is "zeroed" if all the rows themselved are "zeroed", so just
+    # A matrix is "zeroed" if all the rows themselves are "zeroed", so just
     # check with each row.
     # @ret: If the matrix is zeroed or not.
 
@@ -578,7 +578,7 @@ sup [T: Zero and One, cmp n: USize] Matrix[T, n, n] ext One {
   fun one() -> Self {
     # The multiplicative identity, so only for a square matrix: `a * one()` is
     # `a`. A matrix of all ones is `new_filled(T::one())`.
-    # @ret: The identitiy matrix for this square matrix.
+    # @ret: The identity matrix for this square matrix.
 
     # Reuse the identity matrix.
     ret Self::identity()
@@ -610,7 +610,7 @@ sup [T: Clone, cmp n: USize, cmp m: USize] Matrix[T, n, m] ext Clone {
   fun clone(&self) -> Self {
     # BLAS: COPY (Copy a Vector). To clone a matrix, clone every row inside the
     # matrix. As arrays support the same behaviour, follow the clones down.
-    # @ret: A duplicate of this matrix, with every wlement having run its
+    # @ret: A duplicate of this matrix, with every element having run its
     #   `.clone` path.
 
     # Hook into the array's clone.
