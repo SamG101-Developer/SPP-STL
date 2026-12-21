@@ -755,15 +755,27 @@ sup [T] Vec[T] ext FromIterator[T] {
 }
 
 sup [T, A: Alloc] Vec[T, A] ext FwdMut[View[T]] {
-  !intrinsic(name="std.vector.Vec.fwd_mut")
-  !versioned(base="1.0.0", new="1.0.0")
-  cor fwd_mut(&mut self) -> GenOnce[&mut View[T]] { }
+  !always_inline
+  !versioned(base="1.0.0", new="1.1.0")
+  cor fwd_mut(&mut self) -> GenOnce[&mut View[T]] {
+    # Mutably borrows the live elements `[0, length)` as a view. The view is
+    # made here and lives in this generator's frame, which the caller holds for
+    # as long as the borrow.
+
+    let mut view = View[T](pointer=self.buffer.ptr(), length=self.length)
+    gen &mut view
+  }
 }
 
 sup [T, A: Alloc] Vec[T, A] ext FwdRef[View[T]] {
-  !intrinsic(name="std.vector.Vec.fwd_ref")
-  !versioned(base="1.0.0", new="1.0.0")
-  cor fwd_ref(&self) -> GenOnce[&View[T]] { }
+  !always_inline
+  !versioned(base="1.0.0", new="1.1.0")
+  cor fwd_ref(&self) -> GenOnce[&View[T]] {
+    # Borrows the live elements `[0, length)` as a view, as `fwd_mut`.
+
+    let view = View[T](pointer=self.buffer.ptr(), length=self.length)
+    gen &view
+  }
 }
 
 sup [T, A: Alloc] Vec[T, A] ext Drop {

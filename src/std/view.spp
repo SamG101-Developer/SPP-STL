@@ -278,27 +278,78 @@ sup [T] View[T] ext IndexMut[T, USize] {
 }
 
 sup [T] View[T] ext IterRef[T] {
-  !intrinsic(name="std.view.View.iter_ref")
-  !versioned(base="1.0.0", new="1.0.0")
-  cor iter_ref(&self) -> Iterator[&T] { }
+  !always_inline
+  !versioned(base="1.0.0", new="1.1.0")
+  cor iter_ref(&self) -> Iterator[&T] {
+    # Borrows each element, first to last. The pointer and length are read once:
+    # iterating does not change the view. The index stays under the length, so
+    # stepping it cannot wrap. Written as an empty check and then a do-while
+    # loop, which LLVM compiles with the first element peeled off; a `loop index
+    # < length` costs more instructions on views of 1 to 4 elements.
+
+    let data = self.pointer
+    let length = self.length
+    case length == 0_uz { ret }
+    let mut index = 0_uz
+    loop true {
+      let element = data.add(index)
+      index = index.add_wrapping(1_uz)
+      gen element.fwd_ref()
+      case index == length { ret }
+    }
+  }
 }
 
 sup [T] View[T] ext IterMut[T] {
-  !intrinsic(name="std.view.View.iter_mut")
-  !versioned(base="1.0.0", new="1.0.0")
-  cor iter_mut(&mut self) -> Iterator[&mut T] { }
+  !always_inline
+  !versioned(base="1.0.0", new="1.1.0")
+  cor iter_mut(&mut self) -> Iterator[&mut T] {
+    # Mutably borrows each element, first to last, as `iter_ref`.
+
+    let data = self.pointer
+    let length = self.length
+    case length == 0_uz { ret }
+    let mut index = 0_uz
+    loop true {
+      let mut element = data.add(index)
+      index = index.add_wrapping(1_uz)
+      gen element.fwd_mut()
+      case index == length { ret }
+    }
+  }
 }
 
 sup [T] View[T] ext RevIterRef[T] {
-  !intrinsic(name="std.view.View.reverse_iter_ref")
-  !versioned(base="1.0.0", new="1.0.0")
-  cor reverse_iter_ref(&self) -> Iterator[&T] { }
+  !always_inline
+  !versioned(base="1.0.0", new="1.1.0")
+  cor reverse_iter_ref(&self) -> Iterator[&T] {
+    # Borrows each element, last to first. The index counts down from the length
+    # and is stepped before use, so it is above zero when stepped.
+
+    let data = self.pointer
+    let mut index = self.length
+    loop index > 0_uz {
+      index = index.sub_wrapping(1_uz)
+      let element = data.add(index)
+      gen element.fwd_ref()
+    }
+  }
 }
 
 sup [T] View[T] ext RevIterMut[T] {
-  !intrinsic(name="std.view.View.reverse_iter_mut")
-  !versioned(base="1.0.0", new="1.0.0")
-  cor reverse_iter_mut(&mut self) -> Iterator[&mut T] { }
+  !always_inline
+  !versioned(base="1.0.0", new="1.1.0")
+  cor reverse_iter_mut(&mut self) -> Iterator[&mut T] {
+    # Mutably borrows each element, last to first, as `reverse_iter_ref`.
+
+    let data = self.pointer
+    let mut index = self.length
+    loop index > 0_uz {
+      index = index.sub_wrapping(1_uz)
+      let mut element = data.add(index)
+      gen element.fwd_mut()
+    }
+  }
 }
 
 sup [T] View[T] ext SliceMut[View[T], USize] {
