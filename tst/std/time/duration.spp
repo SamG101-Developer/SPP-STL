@@ -90,3 +90,79 @@ fun test_saturating_subtraction_of_a_later_time_in_the_same_second_is_zero() -> 
   std::debug::assert(earlier.sub_saturating(later).is_zero(), "a later time leaves nothing remaining")
   std::debug::assert(later.sub_saturating(earlier).as_millis() == 10_u64, "the forward difference is unaffected")
 }
+
+!test(group="std/time/duration")
+fun test_durations_order_by_seconds_first() -> Void {
+  let short = std::time::duration::Duration::from_secs(1_u64)
+  let long = std::time::duration::Duration::from_secs(2_u64)
+  std::debug::assert(short < long, "one second is less than two")
+  std::debug::assert(short <= long, "one second is at most two")
+  std::debug::assert(long > short, "two seconds is more than one")
+  std::debug::assert(long >= short, "two seconds is at least one")
+  std::debug::assert(short != long, "one second is not two")
+}
+
+!test(group="std/time/duration")
+fun test_durations_differing_only_in_nanoseconds_compare() -> Void {
+  # Same whole second, one nanosecond apart: the seconds tie, so the nanoseconds decide.
+  let a = std::time::duration::Duration::from_nanos(1000000000_u64)
+  let b = std::time::duration::Duration::from_nanos(1000000001_u64)
+  std::debug::assert(a < b, "a nanosecond less is less")
+  std::debug::assert(b > a, "a nanosecond more is more")
+  std::debug::assert(a <= a, "a duration is at most itself")
+  std::debug::assert(a >= a, "a duration is at least itself")
+  std::debug::assert(a != b, "a nanosecond apart is not equal")
+  std::debug::assert(a.min(b) == a, "the min is the shorter")
+  std::debug::assert(a.max(b) == b, "the max is the longer")
+}
+
+!test(group="std/time/duration")
+fun test_a_large_nanosecond_part_does_not_outweigh_a_second() -> Void {
+  let a = std::time::duration::Duration::from_nanos(999999999_u64)
+  let b = std::time::duration::Duration::from_secs(1_u64)
+  std::debug::assert(a < b, "just under a second is less than a second")
+}
+
+!test(group="std/time/duration")
+fun test_equal_durations_built_differently_are_equal() -> Void {
+  let a = std::time::duration::Duration::from_millis(1500_u64)
+  let b = std::time::duration::Duration::from_micros(1500000_u64)
+  std::debug::assert(a == b, "1500 ms is 1500000 us")
+}
+
+!test(group="std/time/duration")
+fun test_floor_to_rounds_down_to_a_multiple() -> Void {
+  let floored = std::time::duration::Duration::from_secs(125_u64).floor_to(std::time::duration::Duration::from_secs(60_u64))
+  std::debug::assert(floored == std::time::duration::Duration::from_secs(120_u64), "125 s floors to 120 s")
+}
+
+!test(group="std/time/duration")
+fun test_floor_to_leaves_a_multiple_unchanged() -> Void {
+  let d = std::time::duration::Duration::from_secs(180_u64)
+  std::debug::assert(d.floor_to(std::time::duration::Duration::from_secs(60_u64)) == d, "180 s is already whole minutes")
+}
+
+!test(group="std/time/duration")
+fun test_floor_to_drops_the_fraction_below_the_unit() -> Void {
+  let d = std::time::duration::Duration::from_millis(59999_u64)
+  std::debug::assert(d.floor_to(std::time::duration::Duration::from_secs(60_u64)).is_zero(), "under a minute floors to 0")
+  let ns = std::time::duration::Duration::from_nanos(1999999999_u64)
+  std::debug::assert(
+    ns.floor_to(std::time::duration::Duration::from_secs(1_u64)) == std::time::duration::Duration::from_secs(1_u64),
+    "nanoseconds below a whole second are dropped")
+}
+
+!test(group="std/time/duration")
+fun test_floor_to_a_fractional_unit() -> Void {
+  let d = std::time::duration::Duration::from_millis(1234_u64)
+  let floored = d.floor_to(std::time::duration::Duration::from_millis(250_u64))
+  std::debug::assert(floored == std::time::duration::Duration::from_millis(1000_u64), "1234 ms floors to 1000 ms")
+}
+
+!test(group="std/time/duration")
+fun test_floor_to_a_long_duration_past_u64_nanoseconds() -> Void {
+  # 10^11 s is about 3170 years, 10^20 ns: beyond a U64 count of nanoseconds, so this needs the wide arithmetic.
+  let d = std::time::duration::Duration::from_secs(100000000007_u64)
+  let floored = d.floor_to(std::time::duration::Duration::from_secs(10_u64))
+  std::debug::assert(floored == std::time::duration::Duration::from_secs(100000000000_u64), "floors in whole tens")
+}

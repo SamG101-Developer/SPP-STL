@@ -34,3 +34,23 @@ fun test_dropping_an_rwlock_drops_its_value() -> Void {
   v.append(3)
   let l = std::threading::rwlock::RwLock::new(v).expect("rwlock")
 }
+
+!test(group="std/threading/rwlock")
+fun test_timed_holds_take_a_free_lock() -> Void {
+  let l = std::threading::rwlock::RwLock::new(2).expect("rwlock")
+  let wrote = l.timed_with_write(std::time::duration::Duration::from_millis(20_u64), |v: &mut S32| { v@ = 6 })
+  std::debug::assert(wrote.is_pass(), "a free lock is taken for writing in time")
+  let seen = l.timed_with_read(std::time::duration::Duration::from_millis(20_u64), |v: &S32| { ret v@ })
+  std::debug::assert(seen.expect("a free lock is taken for reading in time") == 6, "the read sees the write")
+}
+
+!test(group="std/threading/rwlock")
+fun test_timed_write_fails_while_a_reader_holds_the_lock() -> Void {
+  let l = std::threading::rwlock::RwLock::new(1).expect("rwlock")
+  let shut_out = l.with_read(|v: &S32 caps &l| {
+    let w = l.timed_with_write(std::time::duration::Duration::from_millis(20_u64), |w: &mut S32| { ret 0 })
+    let failed = w.is_fail()
+    ret failed
+  }).expect("read")
+  std::debug::assert(shut_out, "a timed writer gives up while a reader holds the lock")
+}

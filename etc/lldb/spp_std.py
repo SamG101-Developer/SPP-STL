@@ -434,6 +434,16 @@ def time_point_summary(valobj: lldb.SBValue, internal_dict: dict[str, Any]) -> s
     return f"TimePoint({date:%Y-%m-%dT%H:%M:%S}.{nanoseconds:09d}Z)"
 
 
+def instant_summary(valobj: lldb.SBValue, internal_dict: dict[str, Any]) -> str:
+    """
+    For a monotonic clock reading, which has no date, format the time since the clock's start
+    ("Instant(1.5s on the monotonic clock)").
+    """
+
+    seconds, nanoseconds = _parts(_pointee(valobj).GetChildMemberWithName("duration"))
+    return f"Instant({_duration_text(seconds, nanoseconds)} on the monotonic clock)"
+
+
 def path_summary(valobj: lldb.SBValue, internal_dict: dict[str, Any]) -> str:
     """
     For a path, format its text, read from the string it wraps ("inner").
@@ -529,6 +539,7 @@ def __lldb_init_module(debugger: lldb.SBDebugger, internal_dict: dict[str, Any])
     run(f'type summary add -w {_CATEGORY} -F {module}.bigint_summary -x "^std::bignum::bigint::BigInt$"')
     run(f'type summary add -w {_CATEGORY} -F {module}.duration_summary -x "^std::time::duration::Duration$"')
     run(f'type summary add -w {_CATEGORY} -F {module}.time_point_summary -x "^std::time::time_point::TimePoint$"')
+    run(f'type summary add -w {_CATEGORY} -F {module}.instant_summary -x "^std::time::instant::Instant$"')
     run(f'type summary add -w {_CATEGORY} -F {module}.path_summary -x "^std::fs::path::Path$"')
     run(f'type summary add -w {_CATEGORY} -F {module}.variant_summary --recognizer-function {module}.is_variant')
     # One-byte integers are numbers, not characters (lldb shows them as C's "unsigned char").

@@ -1,5 +1,6 @@
 use std::annotations::versioned
 use std::time::duration::Duration
+use std::time::instant::Instant
 use std::time::time_point::TimePoint
 
 !public !zero_type
@@ -45,36 +46,57 @@ sup TimeErr {
 }
 
 !public
-!versioned(base="0.9.0", new="0.9.0")
-fun sleep(duration: Duration, clock: S32 = sppc::clock_realtime) -> Void {
-  # Sleep for the specified duration using the specified clock. This function
-  # will block the current thread for at least the specified duration, but it
-  # may block for longer if the system is under heavy load or if the clock is
-  # not precise.
+!versioned(base="0.9.0", new="0.11.0")
+fun sleep(duration: Duration) -> Void {
+  # Sleep for the specified duration, measured on the monotonic clock, so
+  # setting the system time does not shorten or stretch it. This function will
+  # block the current thread (or, in the async runtime, the current task) for
+  # at least the specified duration, but it may block for longer if the system
+  # is under heavy load or if the clock is not precise. A signal does not cut
+  # it short.
   # @let duration: The amount of time to sleep for, specified as a `Duration`
   #   object.
-  # @let ?clock: The clock to use for measuring the sleep duration.
 
-  # Create the C timespec object and call the sppc clock_nanosleep
-  # function to hook into the system's sleep functionality.
-  let timespec = sppc::CTimespec(
-    sec=duration.seconds, nsec=duration.nanoseconds)
-  let err = sppc::clock_nanosleep(clock, 0, &timespec) # != 0 -> error
+  # A fixed deadline, so a sleep resumed after a signal does not start over.
+  sleep_until_on(sppc::clock_monotonic, Instant::now().duration.add_saturating(duration))
 }
 
 !public
-!versioned(base="0.9.0", new="0.9.0")
-fun sleep_until(time_point: TimePoint, clock: S32 = sppc::clock_realtime) -> Void {
-  # Sleep until the specified `TimePoint` using the specified clock. This
-  # function will block the current thread until the specified `TimePoint` is
-  # reached, but it may block for longer if the system is under heavy load or if
-  # the clock is not precise.
+!versioned(base="0.9.0", new="0.11.0")
+fun sleep_until(time_point: TimePoint) -> Void {
+  # Sleep until the wall clock reaches the specified `TimePoint`. The wait
+  # follows the wall clock: setting the system time forwards past `time_point`
+  # ends it, and setting it back extends it. For a deadline that ignores the
+  # system time, use `sleep_until_instant`. A `time_point` already past returns
+  # at once, and a signal does not cut the wait short.
   # @let time_point: The `TimePoint` to sleep until.
-  # @let ?clock: The clock to use for measuring the sleep duration.
 
-  # Create the C timespec object and call the sppc clock_nanosleep
-  # function to hook into the system's sleep functionality.
-  let timespec = sppc::CTimespec(
-    sec=time_point.duration.seconds, nsec=time_point.duration.nanoseconds)
-  let err = sppc::clock_nanosleep(clock, sppc::timer_abstime, &timespec) # != 0 -> error
+  sleep_until_on(sppc::clock_realtime, time_point.duration)
+}
+
+!public
+!versioned(base="0.11.0", new="0.11.0")
+fun sleep_until_instant(instant: Instant) -> Void {
+  # Sleep until the monotonic clock reaches the specified `Instant`, which
+  # setting the system time does not affect. An `instant` already past returns
+  # at once, and a signal does not cut the wait short.
+  # @let instant: The `Instant` to sleep until.
+
+  sleep_until_on(sppc::clock_monotonic, instant.duration)
+}
+
+!private
+fun sleep_until_on(clock: S32, deadline: Duration) -> Void {
+  # Sleep until `clock` reads `deadline`, starting the wait again after each
+  # signal. The deadline is absolute, so each retry waits only for what is
+  # left.
+  # @let clock: The sppc clock the deadline is on.
+  # @let deadline: The reading of `clock` to wake at.
+
+  # sppc rejects seconds beyond the largest signed 64-bit value, so a deadline
+  # past that is clamped to it: billions of years either way.
+  let mut secs = deadline.seconds
+  case secs > 9223372036854775807_u64 { secs = 9223372036854775807_u64 }
+  let timespec = sppc::CTimespec(sec=secs, nsec=deadline.nanoseconds)
+  loop sppc::clock_nanosleep(clock, sppc::timer_abstime, &timespec) == sppc::eintr { }
 }

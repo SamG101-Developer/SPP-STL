@@ -72,3 +72,22 @@ fun test_dropping_a_mutex_drops_its_value() -> Void {
   v.append(3)
   let m = std::threading::mutex::Mutex::new(v).expect("mutex")
 }
+
+!test(group="std/threading/mutex")
+fun test_with_lock_when_timeout_waits_out_its_timeout() -> Void {
+  # The deadline is on the monotonic clock, so the wait lasts the whole timeout.
+  let m = std::threading::mutex::Mutex::new(0).expect("mutex")
+  let c = std::threading::cond_var::CondVar::new().expect("cond")
+  let start = std::time::instant::Instant::now()
+  let r = m.with_lock_when_timeout(
+    &c, std::time::duration::Duration::from_millis(20_u64), |v: &mut S32| { ret false }, |v: &mut S32| { ret 1 })
+  std::debug::assert(r.is_fail(), "the predicate never held")
+  std::debug::assert(start.elapsed() >= std::time::duration::Duration::from_millis(20_u64), "waited the timeout out")
+}
+
+!test(group="std/threading/mutex")
+fun test_timed_with_lock_takes_a_free_mutex() -> Void {
+  let m = std::threading::mutex::Mutex::new(4).expect("mutex")
+  let r = m.timed_with_lock(std::time::duration::Duration::from_millis(20_u64), |v: &mut S32| { ret v@ * 2 })
+  std::debug::assert(r.expect("a free mutex is taken in time") == 8, "the closure ran under the lock")
+}
