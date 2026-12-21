@@ -1,5 +1,6 @@
 use std::annotations::intrinsic
 use std::annotations::versioned
+use std::llvm::always_inline
 use std::llvm::cold
 use std::llvm::no_inline
 use std::allocator::Alloc
@@ -232,8 +233,41 @@ sup [T, A: Alloc] RawBuf[T, A] {
   }
 
   !package
-  !intrinsic(name="std.mem.raw_buf.RawBuf.take_at")
-  !versioned(base="1.0.0", new="1.0.0")
+  !versioned(base="1.1.0", new="1.1.0")
+  fun allocate_spare(&self, cap: USize) -> NonNull[T] {
+    # Storage for `cap` elements from this buffer's own allocator, not yet part
+    # of the buffer. It is for a container that moves its elements to new
+    # positions rather than reallocating in place (a hash table's rehash): fill
+    # it, then install it with `adopt`. Aborts if the allocation fails, as
+    # `new_with_capacity_in` does. Storage of no bytes is a dangling pointer,
+    # as everywhere in `RawBuf`.
+    # @let cap: The number of elements to make room for.
+    # @ret: The new storage, uninitialised.
+
+    case Self::is_storage_free(cap) { ret NonNull[T]::dangling() }
+    ret self.alloc.allocate[T](cap).expect("Allocation failed")
+  }
+
+  !package
+  !versioned(base="1.1.0", new="1.1.0")
+  fun adopt(&mut self, pointer: NonNull[T], cap: USize) -> Void {
+    # Frees the current storage and takes `pointer` as the buffer's storage
+    # instead. The current elements are not touched: every one must already
+    # have been moved out (`take_at`) or destroyed. `pointer` must come from
+    # this buffer's `allocate_spare(cap)`.
+    # @let pointer: The new storage.
+    # @let cap: Its capacity, in elements.
+
+    case Self::is_storage_free(self.capacity).not {
+      self.alloc.deallocate(self.pointer, self.capacity)
+    }
+    self.pointer = pointer
+    self.capacity = cap
+  }
+
+  !package
+  !always_inline
+  !versioned(base="1.0.0", new="1.1.0")
   fun take_at(&mut self, index: USize) -> Opt[T] {
     # Takes the element at the specified index, returning `Some(element)` for an
     # index within the capacity, or `None` for one past it. The buffer keeps no
@@ -244,11 +278,14 @@ sup [T, A: Alloc] RawBuf[T, A] {
     # @let index: The index of the element to take.
     # @ret: `Some(element)` if the index is within the capacity, or `None` if it
     #   is not.
+
+    case index >= self.capacity { ret None }
+    ret Some(val=self.pointer.add(index).read())
   }
 
   !package
-  !intrinsic(name="std.mem.raw_buf.RawBuf.place_at")
-  !versioned(base="1.0.0", new="1.0.0")
+  !always_inline
+  !versioned(base="1.0.0", new="1.1.0")
   fun place_at(&mut self, index: USize, element: T) -> Void {
     # Places the element at the specified index, overwriting any existing
     # element at that index. The slot at the index is considered initialized
@@ -256,6 +293,40 @@ sup [T, A: Alloc] RawBuf[T, A] {
     # `Some(val=element)`.
     # @let index: The index at which to place the element.
     # @let element: The element to place at the specified index.
+
+    let mut slot = self.pointer.add(index)
+    slot.write(element)
+  }
+
+  !package
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  cor index_ref_unchecked(&self, index: USize) -> GenOnce[&T] {
+    # Borrows the element at `index`, checking nothing. The `[]` operator checks
+    # the index against the capacity, but that is not the real precondition:
+    # the slot must hold an element (placed and not taken since), which only the
+    # owner knows. So an owner that already guarantees it (a hash table, whose
+    # indices are in range by construction) uses this, and the hot path carries
+    # no compare and abort branch. Any other slot reads whatever the memory
+    # holds, and past the capacity is outside the buffer.
+    # @let index: The index of an element the buffer holds.
+    # @ret: A once-generator yielding a borrow of the element.
+
+    let element = self.pointer.add(index)
+    gen element.fwd_ref()
+  }
+
+  !package
+  !always_inline
+  !versioned(base="1.1.0", new="1.1.0")
+  cor index_mut_unchecked(&mut self, index: USize) -> GenOnce[&mut T] {
+    # Mutably borrows the element at `index`, checking nothing, as
+    # `index_ref_unchecked`.
+    # @let index: The index of an element the buffer holds.
+    # @ret: A once-generator yielding a mutable borrow of the element.
+
+    let mut element = self.pointer.add(index)
+    gen element.fwd_mut()
   }
 
   !package
@@ -271,8 +342,8 @@ sup [T, A: Alloc] RawBuf[T, A] {
   }
 
   !package
-  !intrinsic(name="std.mem.raw_buf.RawBuf.clear_range")
-  !versioned(base="1.0.0", new="1.0.0")
+  !always_inline
+  !versioned(base="1.0.0", new="1.1.0")
   fun clear_range(&mut self, start: USize, count: USize) -> Void {
     # Runs the destructor of each element in the range `[start, start + count)`
     # in place, leaving those slots uninitialized. This is the bulk, in-place
@@ -283,6 +354,13 @@ sup [T, A: Alloc] RawBuf[T, A] {
     # as this does not check slots individually.
     # @let start: The index of the first element to destroy.
     # @let count: The number of elements to destroy.
+
+    case std::mem::ops::needs_drop[T]().not { ret }
+    let mut index = 0_uz
+    loop index < count {
+      self.pointer.add(start.add_wrapping(index)).drop_pointee()
+      index = index.add_wrapping(1_uz)
+    }
   }
 }
 
