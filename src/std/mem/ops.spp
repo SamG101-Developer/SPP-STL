@@ -139,8 +139,8 @@ fun mem_copy[T](dest: &mut NonNull[T], src: &NonNull[T], n: USize, dest_index: U
 }
 
 !public
-!intrinsic(name="std.mem.ops.swap")
-!versioned(base="1.0.0", new="1.0.0")
+!always_inline
+!versioned(base="1.0.0", new="1.1.0")
 fun swap[T](a: &mut T, b: &mut T) -> Void {
   # Swaps the values of two mutable references. Both values are read before
   # either is written, so nothing stands in for either mid-way and nothing is
@@ -148,11 +148,17 @@ fun swap[T](a: &mut T, b: &mut T) -> Void {
   # @type T: The type of the values to swap.
   # @let a: A mutable reference to the first value to swap.
   # @let b: A mutable reference to the second value to swap.
+
+  let mut first = NonNull[T]::from_mut(a)
+  let mut second = NonNull[T]::from_mut(b)
+  let held = first.read()
+  first.write(second.read())
+  second.write(held)
 }
 
 !public
-!intrinsic(name="std.mem.ops.replace")
-!versioned(base="1.0.0", new="1.0.0")
+!always_inline
+!versioned(base="1.0.0", new="1.1.0")
 fun replace[T](dest: &mut T, src: T) -> T {
   # Replaces the value of a mutable reference with a new value, returning the
   # old value. This is safe because the desintation mutable borrow will always
@@ -162,6 +168,11 @@ fun replace[T](dest: &mut T, src: T) -> T {
   # @let dest: A mutable reference to the value to replace.
   # @let src: The new value to replace the old value with.
   # @ret: The old value that was replaced.
+
+  let mut place = NonNull[T]::from_mut(dest)
+  let old = place.read()
+  place.write(src)
+  ret old
 }
 
 !public
