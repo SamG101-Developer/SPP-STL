@@ -1,0 +1,156 @@
+use std::annotations::versioned
+use std::ops::add::Add
+use std::ops::eq::Eq
+use std::ops::ord::Ord
+use std::ops::sub::Sub
+use std::time::duration::Duration
+
+!public
+!extends[Copy]()
+!versioned(base="0.11.0", new="0.11.0")
+cls Instant {
+  # The `Instant` class represents a reading of the monotonic clock, for
+  # measuring elapsed time and setting timers. Unlike a `TimePoint`, which reads
+  # the wall clock, an `Instant` never jumps when the system time is set, so the
+  # time between two of them is always the time that really passed. Its value
+  # is measured from an unspecified starting point, such as the boot of the
+  # machine, so it means nothing outside the process that read it: an `Instant`
+  # cannot be serialized, built from a number or compared with a `TimePoint`.
+  # @let duration: The time from the monotonic clock's starting point to this
+  #   reading.
+
+  !package duration: Duration
+}
+
+sup Instant {
+  #
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun now() -> Instant {
+    # The `now` method reads the monotonic clock. Two readings in a row never
+    # go backwards: the second is equal to or later than the first.
+    # @ret: The current reading of the monotonic clock.
+
+    let mut time_now = sppc::CTimespec()
+    let err = sppc::clock_gettime(sppc::clock_monotonic, &mut time_now)
+    case err != 0 { std::abort::abort("Failed to read the monotonic clock") }
+    ret Instant(duration=Duration(seconds=time_now.sec, nanoseconds=time_now.nsec))
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun duration_since(&self, earlier: Instant) -> Duration {
+    # The `duration_since` method calculates the duration between this
+    # `Instant` and an earlier `Instant`. It aborts the process when `earlier`
+    # is in fact later than this `Instant`, so it is only for two readings known
+    # to be in order, such as one taken before the other on the same thread.
+    # Use `duration_since_checked` where the order is not known.
+    # @let earlier: The earlier `Instant` to compare against.
+    # @ret: A `Duration` representing the time elapsed between the earlier
+    #   `Instant` and this one.
+
+    case self.duration_since_checked(earlier) is Some(val) { ret val }
+    std::abort::abort("Instant::duration_since: the instant given is later than this one")
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun duration_since_checked(&self, earlier: Instant) -> Opt[Duration] {
+    # The `duration_since_checked` method calculates the duration between this
+    # `Instant` and an earlier `Instant`, like `duration_since`, but gives
+    # `None` instead of aborting when `earlier` is later. An equal `earlier`
+    # gives `Some` of a zero duration.
+    # @let earlier: The `Instant` expected to be earlier than this one.
+    # @ret: The time elapsed from `earlier` to this `Instant`, or `None` if
+    #   `earlier` is later than this `Instant`.
+
+    ret self.duration.sub_checked(earlier.duration)
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun duration_since_saturating(&self, earlier: Instant) -> Duration {
+    # The `duration_since_saturating` method calculates the duration between
+    # this `Instant` and an earlier `Instant`, giving zero when `earlier` is
+    # later. This suits a deadline: the time left until it is zero once it has
+    # passed.
+    # @let earlier: The `Instant` expected to be earlier than this one.
+    # @ret: The time elapsed from `earlier` to this `Instant`, or zero if
+    #   `earlier` is later than this `Instant`.
+
+    ret self.duration.sub_saturating(earlier.duration)
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun elapsed(&self) -> Duration {
+    # The `elapsed` method calculates the time that has passed since this
+    # `Instant` was read. The monotonic clock never goes backwards, so this
+    # never aborts; it is zero for an `Instant` that is not yet in the past.
+    # @ret: The time from this `Instant` to now.
+
+    ret Instant::now().duration_since_saturating(self@)
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun add_checked(self, that: Duration) -> Opt[Instant] {
+    # The `add_checked` method adds a `Duration` to this `Instant`, giving
+    # `None` instead of aborting when the result cannot be represented. Use it
+    # where the duration comes from outside the process.
+    # @let that: The `Duration` to add to this `Instant`.
+    # @ret: The `Instant` that is `that` after this one, or `None` if it
+    #   overflows.
+
+    ret Some(val=Instant(duration=self.duration.add_checked(that)?))
+  }
+
+  !public
+  !versioned(base="0.11.0", new="0.11.0")
+  fun sub_checked(self, that: Duration) -> Opt[Instant] {
+    # The `sub_checked` method subtracts a `Duration` from this `Instant`,
+    # giving `None` instead of aborting when the result would be before the
+    # monotonic clock's starting point.
+    # @let that: The `Duration` to subtract from this `Instant`.
+    # @ret: The `Instant` that is `that` before this one, or `None` if it would
+    #   be before the clock's starting point.
+
+    ret Some(val=Instant(duration=self.duration.sub_checked(that)?))
+  }
+}
+
+sup Instant ext Add[Duration] {
+  fun add(self, that: Duration) -> Self {
+    # The `add` method adds a `Duration` to this `Instant`, aborting if the
+    # result overflows. Use `add_checked` for a duration from outside the
+    # process.
+    # @let that: The `Duration` to add to this `Instant`.
+    # @ret: The `Instant` that is `that` after this one.
+
+    ret self.add_checked(that).expect("Instant addition overflowed")
+  }
+}
+
+sup Instant ext Sub[Duration] {
+  fun sub(self, that: Duration) -> Self {
+    # The `sub` method subtracts a `Duration` from this `Instant`, aborting if
+    # the result would be before the monotonic clock's starting point.
+    # @let that: The `Duration` to subtract from this `Instant`.
+    # @ret: The `Instant` that is `that` before this one.
+
+    ret self.sub_checked(that).expect("Instant subtraction underflowed")
+  }
+}
+
+sup Instant ext Eq {
+  fun eq(&self, that: &Self) -> Bool {
+    ret self.ord(that) == 0_s32
+  }
+}
+
+sup Instant ext Ord {
+  fun ord(&self, that: &Self) -> S32 {
+    ret self.duration.ord(&that.duration)
+  }
+}
