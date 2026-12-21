@@ -1,4 +1,5 @@
 use std::annotations::versioned
+use std::clone::Clone
 
 !public !zero_type
 !versioned(base="1.0.0", new="1.0.0")
@@ -12,3 +13,13 @@ cls Void {
 }
 
 sup Void ext Copy { }
+
+sup Void ext Clone {
+  !versioned(base="1.1.0", new="1.1.0")
+  fun clone(&self) -> Self {
+    # There is nothing to clone. Lets containers of `Void` (a `HashSet`'s map)
+    # meet a `Clone` bound.
+
+    ret Void
+  }
+}

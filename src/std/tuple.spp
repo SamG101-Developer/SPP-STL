@@ -1,5 +1,6 @@
 use std::annotations::versioned
 use std::llvm::always_inline
+use std::clone::Clone
 use std::format::Format
 use std::format::Formatter
 use std::hash::Hash
@@ -48,6 +49,15 @@ sup [..Items: Format] Tup[Items] ext Format {
     case count == 1_uz { formatter.write_str(",") }
     formatter.write_str(")")
     ret Pass[Void]()
+  }
+}
+
+sup [K: Clone, V: Clone] Pair[K, V] ext Clone {
+  !versioned(base="1.1.0", new="1.1.0")
+  fun clone(&self) -> Self {
+    # A pair of a clone of the key and a clone of the value.
+
+    ret Pair(key=self.key.clone(), val=self.val.clone())
   }
 }
 
