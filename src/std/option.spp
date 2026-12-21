@@ -27,11 +27,13 @@ cls Some[T] {
 }
 
 !public !zero_type
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls None {
   # The `None` class represents an optional value that is not present. It is a
-  # zero-sized type that does not hold any value, allowing ti to be specified as
-  # the sineton `None` rather than needing `None()` everywhere.
+  # zero-sized type that does not hold any value, allowing it to be specified as
+  # the singleton `None` rather than needing `None()` everywhere. Holding
+  # nothing, it is `Copy`.
 }
 
 !public
@@ -695,11 +697,6 @@ sup [T: Copy] Some[T] ext Copy {
   # value, so copying it duplicates a handle to nothing rather than an owner.
   # This is what makes "Opt[T]" copyable for a copyable "T", a variant being
   # copyable exactly when its alternatives are.
-}
-
-sup None ext Copy {
-  # A "None" holds nothing at all, so there is nothing for copying it to
-  # duplicate.
 }
 
 sup [T] Opt[T] ext Try[Some[T], None, T] {

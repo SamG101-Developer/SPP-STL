@@ -19,13 +19,13 @@ use std::ops::iter::RevIterMut
 use std::ops::iter::RevIterRef
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls View[T] {
-  # The `View[T]` type is a borrow into a collection. It is contiguous in memory
-  # and provides efficient access to the underlying data. The `View` type is
-  # designed to be used with collections that support slicing, such as arrays
-  # and vectors. It allows you to create a view into a portion of a collection
-  # without copying the data.
+  # The `View[T]` type is a borrow into a collection that supports slicing, such
+  # as an array or a vector: a contiguous run of its elements, reached without
+  # copying them. It is a pointer and a length, owning neither the elements nor
+  # their storage, so it is `Copy`.
   # @type T: The type of elements in the view.
   # @let pointer: A non-null pointer to the first element of the view. This
   #   pointer is guaranteed to be valid for the lifetime of the view.
@@ -225,14 +225,6 @@ sup [T: Eq] View[T] {
     # Re-use the find method to check for the presence of the item.
     ret self.find(item).is_some()
   }
-}
-
-sup [T] View[T] ext Copy {
-  # A view is a borrow into a collection that happens to be spelled as a value:
-  # a pointer and a length, owning neither the elements it points at nor the
-  # storage holding them. Both of its attributes are already copyable, so
-  # copying one duplicates a handle rather than an owner, and there is nothing
-  # for a linear obligation to protect.
 }
 
 sup [T] View[T] ext IndexRef[T, USize] {

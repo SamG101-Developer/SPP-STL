@@ -238,15 +238,20 @@ sup Socket {
 }
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls SockV4Addr {
+  # An IPv4 address and a port. Both are copyable, so it is `Copy`, which in turn makes `SockAddr` copyable, a variant
+  # being copyable when its alternatives are.
   !public ip: IpV4Addr
   !public port: U16
 }
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls SockV6Addr {
+  # An IPv6 address and a port; `Copy`, as `SockV4Addr` is.
   !public ip: IpV6Addr
   !public port: U16
 }
@@ -254,15 +259,6 @@ cls SockV6Addr {
 !public
 !versioned(base="0.9.0", new="0.9.0")
 type SockAddr = SockV4Addr or SockV6Addr
-
-sup SockV4Addr ext Copy {
-  # An address is an IP and a port, both of which are copyable, so it owns nothing that copying would duplicate the
-  # ownership of. This is what makes "SockAddr" copyable in turn - a variant is copyable when its alternatives are.
-}
-
-sup SockV6Addr ext Copy {
-  # As "SockV4Addr" above.
-}
 
 sup sppc::CSockaddrStorage ext Copy {
   # The C "sockaddr_storage" an address is written into for the socket calls: plain bytes, owning nothing, and

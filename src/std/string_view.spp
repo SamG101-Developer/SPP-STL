@@ -10,23 +10,25 @@ use std::ops::idx::SliceMut
 use std::ops::idx::SliceRef
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls Utf8Err {
   !public valid_up_to: USize
   !public error_len: Opt[USize]
 }
 
-sup Utf8Err ext Copy { }
-
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls StrView {
   # The `StrView` type is a view into a UTF-8 encoded string. It is valid UTF-8
   # but not nul-terminated: it is a pointer and a length into bytes that carry
   # no terminator, so use `to_c_str` before handing it to a c api that reads to
-  # a `0` byte. The `StrView` type is designed to be used as a view into a
-  # string, and it is not intended to be used as a standalone type. That is, it
-  # will always be used as `&StrView` or `&mut StrView`.
+  # a `0` byte. It is not intended to be used as a standalone type: it is always
+  # used as `&StrView` or `&mut StrView`. It is `Copy`, like `View[U8]`, as it
+  # owns neither the bytes nor their storage.
+  # Todo: Is `Copy` needed? We always use &StrView/&mut StrView and @ for
+  # assign.
   # @let pointer: The pointer to the start of the string. It is guaranteed to be
   #   non-null and aligned.
   # @let length: The length of the string in bytes.
@@ -774,14 +776,6 @@ sup StrView {
     let mut view = View(pointer=self.pointer, length=self.length)
     gen &mut view
   }
-}
-
-sup StrView ext Copy {
-  # A `StrView` is a pointer and a length into a string somebody else owns - the
-  # same shape as `View[U8]`, with the added invariant that the bytes are valid
-  # UTF-8. Copying one duplicates a handle rather than an owner, which is what
-  # lets slicing keep yielding views by value without each one owing a discard.
-  # Todo: Is this needed? We always use &StrView/&mut StrView and @ for assign.
 }
 
 sup StrView ext Eq {

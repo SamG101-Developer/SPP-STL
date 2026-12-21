@@ -27,6 +27,7 @@ use std::hashing::ops::shared_seeds_from
 # `std::hashing::ops`.
 
 !public
+!extends[Copy]()
 !versioned(base="0.10.0", new="0.10.0")
 cls SharedSeed {
   # The six 64-bit seeds a `FastHasher` mixes its input with, shared by every
@@ -36,8 +37,6 @@ cls SharedSeed {
 
   !package seeds: [U64; 6_uz]
 }
-
-sup SharedSeed ext Copy { }
 
 sup SharedSeed ext Clone {
   !versioned(base="0.10.0", new="0.10.0")
@@ -206,6 +205,7 @@ sup FastHasher ext Hasher {
 }
 
 !public
+!extends[Copy]()
 !versioned(base="0.10.0", new="0.10.0")
 cls RandomState {
   # The default `BuildHasher` for hash maps and sets: `FastHasher`s seeded from
@@ -218,8 +218,6 @@ cls RandomState {
   per_hasher_seed: U64
   shared_seed: SharedSeed
 }
-
-sup RandomState ext Copy { }
 
 sup RandomState ext Clone {
   !versioned(base="0.10.0", new="0.10.0")
@@ -280,6 +278,7 @@ sup RandomState ext BuildHasher {
 }
 
 !public
+!extends[Copy]()
 !versioned(base="0.10.0", new="0.10.0")
 cls FixedState {
   # A `BuildHasher` whose hashes are the same in every map and every run of the
@@ -290,8 +289,6 @@ cls FixedState {
 
   per_hasher_seed: U64
 }
-
-sup FixedState ext Copy { }
 
 sup FixedState ext Clone {
   !versioned(base="0.10.0", new="0.10.0")

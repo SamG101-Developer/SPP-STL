@@ -7,6 +7,7 @@ use std::ops::fwd::FwdMut
 use std::ops::fwd::FwdRef
 
 !public !zero_type
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls NullptrErr {
   # The `NullptrErr` type is a zero sized type that is used to indicate that a
@@ -14,9 +15,8 @@ cls NullptrErr {
   # a raw pointer.
 }
 
-sup NullptrErr ext Copy { }
-
 !package
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls Ptr[T] {
   # The `Ptr` type is a raw pointer that may be null: what the sppc allocation
@@ -24,7 +24,7 @@ cls Ptr[T] {
   # every use is immediately wrapped with `NonNull` once checked, as `NonNull`
   # cannot hold the null a malloc may legitimately return. The compiler lowers
   # it to a bare pointer, as it does `NonNull`, so it has no fields; nothing
-  # makes one from an integer.
+  # makes one from an integer. It is `Copy` for the same reason `NonNull` is.
   # @type T: The type of the value that the pointer points to.
 }
 
@@ -57,15 +57,17 @@ sup [T] Ptr[T] {
 }
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls NonNull[T] {
   # Whilst the `Ptr` class is a raw pointer wrapper, only exposed by the sppc
-  # allocation functions, the `NonNull` wrapper is used to guarantee the
-  # non-nullability of a pointer. This is used in the implementation of `Vec`
-  # and `Str` to guarantee that the pointer to the heap allocation is never
-  # null, as the `Vec` and `Str` types have a non-null invariant. The `NonNull`
-  # type is never exposed to user code, and is only used internally within the
-  # STL.
+  # allocation functions, the `NonNull` wrapper guarantees a pointer is not
+  # null: `Vec` and `Str` use it for their heap allocation, which they require
+  # never be null. It is never exposed to user code. It is `Copy`, as copying
+  # one copies only the address: keeping a copy from being freed twice is a
+  # contract of the package-internal allocation API, not something the type
+  # system enforces, and is what lets the reallocating methods thread a pointer
+  # in and out by value.
   # @type T: The type of the value that the pointer points to.
 }
 
@@ -351,21 +353,6 @@ sup NonNull[U8] {
     # @let n: The number of bytes to step backwards.
     # @ret: A byte pointer `n` bytes before `self`.
   }
-}
-
-sup [T] Ptr[T] ext Copy {
-  # A `Ptr` is a single machine address that may be null, so it is `Copy` for
-  # the same reason `NonNull` is: duplicating one duplicates the address, not
-  # the pointee or any ownership of it.
-}
-
-sup [T] NonNull[T] ext Copy {
-  # A `NonNull` is a single machine address, so it is `Copy`: duplicating one
-  # just duplicates the address. Copying a pointer does not copy or alias the
-  # pointee in any ownership sense - keeping a duplicate from being handed to
-  # the allocator twice (a double free) is a contract of the package-internal
-  # allocation API, not something the type system enforces. This mirrors how the
-  # reallocating allocator methods thread a pointer value in and out.
 }
 
 sup [T] NonNull[T] ext FwdMut[T] {

@@ -102,14 +102,16 @@ cls JoinHandle[Out] {
 }
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls ThreadId {
   # Identifies a running thread. It is the `pthread_t` the thread was created
   # with, and nothing more - holding one neither keeps the thread alive nor
-  # gives any control over it, which is what a `JoinHandle` is for. Two of them
-  # are compared with `pthread_equal` rather than by their bits, because
-  # `pthread_t` is opaque and a platform is free to make it something other than
-  # an integer that compares directly.
+  # gives any control over it, which is what a `JoinHandle` is for. Being only a
+  # name, it is `Copy`, so comparing one does not consume it. Two of them are
+  # compared with `pthread_equal` rather than by their bits, because `pthread_t`
+  # is opaque and a platform is free to make it something other than an integer
+  # that compares directly.
   # @let handle: The `pthread_t` this identifies.
 
   !package handle: U64
@@ -279,12 +281,6 @@ sup ThreadId ext Eq {
     sppc::pthread_equal(&self.handle, &that.handle, &mut same)
     ret same != 0_u64
   }
-}
-
-sup ThreadId ext Copy {
-  # An id is a name for a thread, not a claim on it: duplicating one costs
-  # nothing and lets go of nothing, so it is free to copy. Without this every
-  # comparison would consume the id it was asked about.
 }
 
 sup [R] JoinHandle[R] ext Drop {

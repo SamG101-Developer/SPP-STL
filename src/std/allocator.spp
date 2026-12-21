@@ -69,12 +69,12 @@ sup AllocErr {
 }
 
 !public
+!extends[Copy]()
 !versioned(base="0.9.0", new="0.9.0")
 cls Layout {
-  # The `Layout` type is a simple data structure that encapsulates the size and
-  # alignment requirements for a block of memory. It is used as an argument in
-  # the allocation methods of the `Alloc` type, to specify how much memory is
-  # needed and how it should be aligned.
+  # The `Layout` type holds the size and alignment needed for a block of memory,
+  # and is passed to the `Alloc` methods to say how much to allocate and how to
+  # align it. It is two integers, so it is `Copy`.
   # @let size: The number of bytes needed for the allocation.
   # @let align: The alignment requirement for the allocation, which must be a
   #   power of two and less than or equal to the maximum supported alignment for
@@ -82,13 +82,6 @@ cls Layout {
 
   !public size: USize
   !public align: USize
-}
-
-sup Layout ext Copy {
-  # The `Layout` type implements the `Copy` trait, which means that it can be
-  # duplicated by simply copying its bits. This allows for efficient passing of
-  # `Layout` values by value, without needing to worry about ownership or
-  # borrowing.
 }
 
 sup Layout {
@@ -294,9 +287,12 @@ sup Alloc {
 }
 
 !public !zero_type
+!extends[Copy]()
 cls GlobalAlloc {
   # The default allocator for every std container and smart pointer: c's
-  # `malloc`, `calloc`, `realloc` and `free`, through the sppc bindings.
+  # `malloc`, `calloc`, `realloc` and `free`, through the sppc bindings. It
+  # holds no state, every instance being the same handle onto them, so it is
+  # `Copy`.
 }
 
 sup GlobalAlloc ext Alloc {
@@ -363,10 +359,4 @@ sup GlobalAlloc ext Clone {
   fun clone(&self) -> Self {
     ret GlobalAlloc
   }
-}
-
-sup GlobalAlloc ext Copy {
-  # The global allocator holds no state - every instance is the same handle onto
-  # malloc and free - so it owns nothing and copying it is free. Methods on it
-  # borrow the receiver ("GlobalAlloc.allocate(..)"), which needs no value kept.
 }

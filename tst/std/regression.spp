@@ -452,12 +452,11 @@ fun test_dropping_a_reordered_struct_field_by_field() -> Void {
 # "<name>@" now narrows the borrow it dereferences, so the branch reads the narrowed value as the plain name - the same
 # way it does for a borrowed subject written without the "@". Only "<name>@" is rewritten: a deref of anything else has
 # no name to narrow.
+!extends[std::copy::Copy]()
 cls ZzHeldA { !public a: S32 }
+!extends[std::copy::Copy]()
 cls ZzHeldB { !public b: S32 }
 type ZzHeld = ZzHeldA or ZzHeldB
-
-sup ZzHeldA ext std::copy::Copy { }
-sup ZzHeldB ext std::copy::Copy { }
 
 sup ZzHeldA {
   !public
@@ -549,10 +548,9 @@ fun test_the_bases_agree_with_each_other() -> Void {
 # means a different type or nothing at all, the constant's type came back as the literal "Self", so it could be read
 # but not bound to anything - "std::net::ip::IpV4Addr::localhost" would not go into an "IpAddr". See
 # "CmpStatementAst::Stage4_QualifyTypes".
+!extends[std::copy::Copy]()
 cls ZzSelfConst { !public n: S32 }
 type ZzSelfHolder = ZzSelfConst or Bool
-
-sup ZzSelfConst ext std::copy::Copy { }
 
 sup ZzSelfConst {
   !public cmp origin: Self = Self(n=0)
@@ -845,11 +843,10 @@ sup ZzInheritBase {
   fun small_value(&self) -> S32 { ret self.small }
 }
 
+!extends[ZzInheritBase]()
 cls ZzInheritDerived {
   !public wide: U64
 }
-
-sup ZzInheritDerived ext ZzInheritBase { }
 
 # Gap 1 (fixed): the layout. "SortMembersForSppLayout" orders every class by descending alignment then size, inherited
 # attributes included, so "small" sits at offset 0 in the base and after "wide" in the derived. "small_value" is
@@ -896,11 +893,10 @@ fun test_inherited_default_method_reaches_the_override() -> Void {
 # A default method a type inherits rather than overrides ("Eq::ne" from "eq") was resolved and called, but never given
 # a body: its instance read "Rhs=Self" (the default naming another parameter) as an open argument, so it was judged not
 # concrete, and only its declaration was emitted. Linking failed with an undefined reference.
+!extends[std::copy::Copy]()
 cls ZzOnlyEq {
   !public x: S32
 }
-
-sup ZzOnlyEq ext std::copy::Copy { }
 
 sup ZzOnlyEq ext std::ops::eq::Eq {
   fun eq(&self, that: &ZzOnlyEq) -> Bool { ret self.x == that.x }

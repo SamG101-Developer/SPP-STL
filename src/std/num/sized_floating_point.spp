@@ -28,17 +28,15 @@ use std::ops::sub::Sub
 use std::ops::sub::SubAssign
 
 !package
+!extends[Copy, FloatingPoint]()
 !versioned(base="0.9.0", new="0.9.0")
 cls SizedFloatingPoint[cmp w: U32] {
-  # The `SizedFloatingPoint` class represents a floating point type with a
-  # specific bit width. The `w` parameter is a compile-time constant that
-  # specifies the number of bits used to represent the floating point value.
-  # This allows for the creation of floating point types with different levels
-  # of precision, such as single precision (32 bits) and double precision (64
-  # bits). The `SizedFloatingPoint` class is a generic class that can be
-  # extended to create specific sized floating point types, and it provides
-  # various methods for performing mathematical operations and comparisons on
-  # floating point values of the specified size.
+  # The `SizedFloatingPoint` class is the floating point type `w` bits wide,
+  # such as single (32) or double (64) precision, with the mathematical
+  # operations and comparisons for that size. It is `Copy`, and extends
+  # `FloatingPoint` so that code where the size does not matter, typically in
+  # the `intrinsics` module, takes any width under one constraint, which also
+  # saves on monomorphization.
   # @cmp w: The number of bits used to represent the floating point value. This
   #   is a compile-time constant that determines the precision of the floating
   #   point type. The provided values for `w` are: - `8`: Quarter precision
@@ -46,23 +44,6 @@ cls SizedFloatingPoint[cmp w: U32] {
   #   - `32`: Single precision floating point (binary32) - `64`: Double
   #   precision floating point (binary64) - `128`: Quadruple precision floating
   #   point (binary128)
-}
-
-sup [cmp w: U32] SizedFloatingPoint[w] ext Copy {
-  # The `SizedFloatingPoint` class implements the `Copy` trait, which means that
-  # instances of sized floating point types can be copied by value. This allows
-  # for the creation of new instances of sized floating point types without
-  # having to explicitly clone or move the original instance.
-}
-
-sup [cmp w: U32] SizedFloatingPoint[w] ext FloatingPoint {
-  # The `SizedFloatingPoint` class extends the `FloatingPoint` class, which
-  # means that all sized floating point types are also considered floating point
-  # types. This allows for the use of sized floating point types in contexts
-  # where a floating point type is expected, such as in mathematical operations
-  # or generic functions that operate on floating point types, where the size is
-  # not important, typically code in the `instrinsics` module. This also saves
-  # on monomorphization costs.
 }
 
 # Converting between floating point types of different sizes, one block per relation between the widths: each states

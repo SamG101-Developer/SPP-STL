@@ -4,6 +4,7 @@ use std::num::bases::BitCastable
 use std::num::sized_floating_point::SizedFloatingPoint
 
 !package
+!extends[Copy, BitCastable]()
 !versioned(base="0.9.0", new="0.9.0")
 cls Float8 {
   # The `Float8` class is an 8-bit floating point number in the FP8 E4M3 format:
@@ -14,17 +15,8 @@ cls Float8 {
   # value is converted to a wider float to work on (`From`, or
   # `intrinsics::fpext_f8`), and back to store (`From`, or
   # `intrinsics::fptrunc_f8`), which rounds to nearest and saturates past 448 to
-  # 448.
-}
-
-sup Float8 ext Copy {
-  # The `Float8` class implements the `Copy` trait, as every sized number does:
-  # it is copied by value.
-}
-
-sup Float8 ext BitCastable {
-  # A `Float8` is its bits, which `intrinsics::bit_cast` reads and writes: it
-  # has no arithmetic to reach them through.
+  # 448. It is `Copy`, as every sized number is, and `BitCastable`, its bits
+  # being what `intrinsics::bit_cast` reads and writes.
 }
 
 sup [cmp w: U32] SizedFloatingPoint[w] ext From[Float8] {
