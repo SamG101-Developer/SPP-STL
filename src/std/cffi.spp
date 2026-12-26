@@ -48,20 +48,20 @@ sup [Ts: TupLike, R] CClosure[Ts, R] {
   fun from[F: FunMov[Ts, R]](that: F) -> Self { }
 }
 
-!ffi
+!ffi(transparent=true)
 !versioned(base="0.9.0", new="0.9.0")
 cls CRefBytePtr {
   # A read-only pointer to bytes, for an ffi parameter of type `const char*` or
   # `const void*`. It has no `Copy`, `FwdRef` or `FwdMut`, so s++ code can
   # neither read through it nor keep a duplicate of it: the only thing to do
-  # with one is to pass it to an `!ffi` function. One field, so it is passed as
-  # a plain pointer in the c abi.
+  # with one is to pass it to an `!ffi` function. It is `transparent`, so it is
+  # passed as a plain pointer in the c abi, not as a struct holding one.
   # @let inner: The address of the first byte.
 
   !package inner: NonNull[CUChar]
 }
 
-!ffi
+!ffi(transparent=true)
 !versioned(base="0.9.0", new="0.9.0")
 cls CMutBytePtr {
   # A writable pointer to bytes, for an ffi parameter of type `char*` or `void*`
