@@ -10,8 +10,10 @@ sup Annotation {
   !public cmp constant: S32 = 32
   !public cmp sup_block: S32 = 64
   !public cmp attribute: S32 = 128
+  !public cmp ext_type: S32 = 256
+  !public cmp ext_constant: S32 = 512
 
-  !public cmp all: S32 = Self::function | Self::method | Self::ext_method | Self::class | Self::new_type | Self::constant | Self::sup_block | Self::attribute
+  !public cmp all: S32 = Self::function | Self::method | Self::ext_method | Self::class | Self::new_type | Self::constant | Self::sup_block | Self::attribute | Self::ext_type | Self::ext_constant
   !public cmp mod: S32 = Self::function | Self::method | Self::class | Self::new_type | Self::constant | Self::attribute
 }
 
@@ -129,7 +131,7 @@ cmp fun extends[..Ts]() -> Void {
   # for markers, and for traits whose methods all have defaults; every check is
   # the block's own. A conditional superimposition, such as `sup [T: Copy]
   # Point[T] ext Copy { }`, is still written as a block.
-  # @let ..Ts: The types superimposed over the class.
+  # @type ..Ts: The types superimposed over the class.
 }
 
 !public
