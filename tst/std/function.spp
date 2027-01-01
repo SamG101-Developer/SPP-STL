@@ -1,0 +1,161 @@
+use std::rc::rc::Rc
+
+cls FnAdds {
+  # A functor called any number of times.
+  !public k: S32
+}
+
+sup FnAdds ext FunRef[(S32,), S32] {
+  fun call_ref(&self, x: S32) -> S32 { ret x + self.k }
+}
+
+cls FnCounts {
+  # A functor that changes as it is called.
+  !public total: S32
+}
+
+sup FnCounts ext FunMut[(S32,), S32] {
+  fun call_mut(&mut self, x: S32) -> S32 {
+    self.total += x
+    ret self.total
+  }
+}
+
+cls FnGives {
+  # A functor that owns something, and is used up by its call.
+  !public held: Rc[S32]
+}
+
+sup FnGives ext FunMov[(S32,), S32] {
+  fun call_mov(self, x: S32) -> S32 { ret x }
+}
+
+cls FnNone { }
+
+sup FnNone ext FunRef[(), S32] {
+  fun call_ref(&self) -> S32 { ret 7_s32 }
+}
+
+cls FnBorrows { }
+
+sup FnBorrows ext FunRef[(&S32, &mut S32, Bool), Void] {
+  fun call_ref(&self, from: &S32, into: &mut S32, twice: Bool) -> Void {
+    into@ += from@
+    case twice { into@ += from@ }
+  }
+}
+
+cls FnTally {
+  # A functor taking any arguments: its pack is bound by each call.
+  !public calls: S32
+}
+
+sup [..Ts] FnTally ext FunMut[Tup[Ts], Void] {
+  fun call_mut(&mut self, ..args: Ts) -> Void { self.calls += 1_s32 }
+}
+
+!private
+fun fn_call_ref[F: FunRef[(S32,), S32]](f: &F) -> S32 { ret f(1_s32) + f(2_s32) }
+
+!private
+fun fn_call_mut[F: FunMut[(S32,), S32]](mut f: F) -> S32 {
+  let first = f(1_s32)
+  ret first + f(2_s32)
+}
+
+!private
+fun fn_call_mov[F: FunMov[(S32,), S32]](f: F) -> S32 { ret f(1_s32) }
+
+!private
+fun fn_lend[F: FunMov[(&S32, &mut S32, Bool), Void]](f: F, from: &S32, into: &mut S32) -> Void { f(from, into, true) }
+
+!private
+fun fn_spread[Out, F: FunMov[Tup[Ts], Out], ..Ts](f: F, ..args: Ts) -> Out { ret f(..args) }
+
+!test(group="std/function")
+fun test_a_functor_is_called_by_its_own_method() -> Void {
+  let adds = FnAdds(k=10_s32)
+  std::debug::assert(adds(5_s32) == 15_s32, "call_ref")
+  std::debug::assert(adds(6_s32) == 16_s32, "call_ref, a second time")
+  std::debug::assert(adds.call_ref(7_s32) == 17_s32, "call_ref, named")
+  let mut counts = FnCounts(total=0_s32)
+  std::debug::assert(counts(5_s32) == 5_s32, "call_mut")
+  std::debug::assert(counts(5_s32) == 10_s32, "call_mut keeps what it changed")
+  std::debug::assert(counts.total == 10_s32, "in the functor itself")
+  let none = FnNone()
+  std::debug::assert(none() == 7_s32, "no arguments")
+}
+
+!test(group="std/function")
+fun test_a_functor_takes_borrows_and_several_arguments() -> Void {
+  let borrows = FnBorrows()
+  let from = 3_s32
+  let mut into = 1_s32
+  borrows(&from, &mut into, false)
+  std::debug::assert(into == 4_s32, "written through the borrow")
+  fn_lend(borrows, &from, &mut into)
+  std::debug::assert(into == 10_s32, "and through call_mov's forwarding")
+}
+
+!test(group="std/function")
+fun test_a_functor_meets_every_wider_constraint() -> Void {
+  let adds = FnAdds(k=10_s32)
+  std::debug::assert(fn_call_ref(&adds) == 23_s32, "a FunRef as one")
+  std::debug::assert(fn_call_mut(FnAdds(k=10_s32)) == 23_s32, "a FunRef as a FunMut")
+  std::debug::assert(fn_call_mov(FnAdds(k=10_s32)) == 11_s32, "a FunRef as a FunMov")
+  std::debug::assert(fn_call_mut(FnCounts(total=0_s32)) == 4_s32, "a FunMut as one")
+  std::debug::assert(fn_call_mov(FnCounts(total=4_s32)) == 5_s32, "a FunMut as a FunMov")
+}
+
+!test(group="std/function")
+fun test_a_functor_maps_an_iterator() -> Void {
+  let v = Vec::from(&[1_s32, 2_s32, 3_s32])
+  let mut total = 0_s32
+  loop x in v.iter_mov().map(FnAdds(k=10_s32)) { total += x }
+  std::debug::assert(total == 36_s32, "each element through the functor")
+}
+
+!test(group="std/function")
+fun test_a_functor_drops_what_it_owns_once() -> Void {
+  let held = Rc::new(1_s32)
+  case true {
+    let uncalled = FnGives(held=held.clone())
+    std::debug::assert(held.strong_count() == 2_uz, "held by the functor")
+  }
+  std::debug::assert(held.strong_count() == 1_uz, "dropped with it, never called")
+  let gives = FnGives(held=held.clone())
+  std::debug::assert(gives(5_s32) == 5_s32, "call_mov")
+  std::debug::assert(held.strong_count() == 1_uz, "dropped by the call that used it up")
+  std::debug::assert(fn_call_mov(FnGives(held=held.clone())) == 1_s32, "through a generic")
+  std::debug::assert(held.strong_count() == 1_uz, "dropped there")
+}
+
+!test(group="std/function")
+fun test_a_functor_is_no_bigger_than_its_fields() -> Void {
+  std::debug::assert(std::mem::ops::size_of[FnNone]() == 0_uz, "no fields")
+  std::debug::assert(std::mem::ops::size_of[FnAdds]() == 4_uz, "one S32")
+}
+
+!test(group="std/function")
+fun test_a_variadic_functor_takes_any_arguments() -> Void {
+  let mut tally = FnTally(calls=0_s32)
+  tally()
+  tally(1_s32)
+  tally(true, 2_u64, 3_s32)
+  std::debug::assert(tally.calls == 3_s32, "one method for every argument list")
+}
+
+!test(group="std/function")
+fun test_a_pack_is_spread_into_a_callable() -> Void {
+  std::debug::assert(fn_spread(|x: S32, y: S32| -> S32 { ret x - y }, 5_s32, 3_s32) == 2_s32, "a closure, in order")
+  std::debug::assert(fn_spread(FnAdds(k=1_s32), 5_s32) == 6_s32, "a functor")
+  std::debug::assert(fn_spread(FnNone()) == 7_s32, "an empty pack")
+}
+
+!test(group="std/function")
+fun test_closures_forward_between_the_function_types() -> Void {
+  let k = 10_s32
+  let by_ref = |x: S32 caps &k| -> S32 { ret x + k@ }
+  std::debug::assert(fn_call_ref(&by_ref) == 23_s32, "a FunRef closure")
+  std::debug::assert(fn_call_mov(|x: S32| -> S32 { ret x }) == 1_s32, "a FunRef closure as a FunMov")
+}
