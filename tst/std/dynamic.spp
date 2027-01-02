@@ -55,7 +55,7 @@ fun test_narrow_mut_writes_the_real_type() -> Void {
 fun downcast_text(w: &dyn Widget) -> S32 {
   let r = std::dynamic::downcast_ref[Label](w)
   let got = case r of {
-    is &Label(text) { text }
+    is &Label(text, ..) { text }
     else { -1 }
   }
   ret got
@@ -72,7 +72,7 @@ fun test_downcast_ref_yields_the_real_type_or_none() -> Void {
 fun downcast_set(w: &mut dyn Widget, value: S32) -> Bool {
   let r = std::dynamic::downcast_mut[Label](w)
   let done = case r of {
-    is &mut Label(&mut text) {
+    is &mut Label(&mut text, ..) {
       text@ = value
       true
     }
